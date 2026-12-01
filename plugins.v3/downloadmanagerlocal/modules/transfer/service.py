@@ -1,6 +1,7 @@
 """转移做种服务实现。"""
 
 import os
+import posixpath
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -62,6 +63,20 @@ def _rt_tracker_urls(instance: Any) -> dict[str, list[str]]:
             urls.append(tracker[0])
         result[row[0].lower()] = urls
     return result
+
+
+def _transfer_save_path(torrent: Any, source_type: str, target_type: str, save_path: str) -> str:
+    """rt 多文件目录包含内容根；qB/TR 添加参数则要求该根的父目录。
+
+    仅在宿主同时报告 content_path 且与保存路径相等时转换，不按显示名猜目录；
+    单文件的 content_path 是文件路径，已有父目录保持不变。rt→rt 保持宿主原语义。
+    """
+    if source_type != "rtorrent" or target_type not in ("qbittorrent", "transmission"):
+        return save_path
+    content = torrent.get("content_path") if isinstance(torrent, dict) else getattr(torrent, "content_path", None)
+    if save_path and content and posixpath.normpath(str(content)) == posixpath.normpath(save_path):
+        return posixpath.dirname(posixpath.normpath(save_path))
+    return save_path
 
 
 def _torrent_state_of(target: Any, dl_type: str) -> Any:
@@ -524,7 +539,7 @@ def _run_task(plugin, task: dict, trigger_source: str, generation: int, totals: 
                 continue
         trans_torrents.append({
             "hash": hash_str,
-            "save_path": save_path,
+            "save_path": _transfer_save_path(torrent, from_service.type, to_service.type, save_path),
             "torrent": torrent
         })
         if len(trans_torrents) >= candidate_limit:
