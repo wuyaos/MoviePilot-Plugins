@@ -8,7 +8,7 @@ import pytest
 from test_transfer_tasks_engine import tr, tt  # noqa: F401
 
 
-@pytest.mark.parametrize("source_type", ["qbittorrent", "transmission"])
+@pytest.mark.parametrize("source_type", ["qbittorrent", "transmission", "rtorrent"])
 @pytest.mark.parametrize("include,exclude,urls,expected", [
     ("shadowthein.net", "", ["https://shadowthein.net/key/announce"], True),
     ("SHADOWTHEIN.NET.", "", ["https://SHADOWTHEIN.NET.:443/key/announce"], True),
@@ -33,6 +33,9 @@ def test_run_tracker_filter(tr, monkeypatch, source_type, include, exclude, urls
     # 两个源类型分别走真实 URL 提取逻辑，不依赖站点识别。
     field = "url" if source_type == "qbittorrent" else "announce"
     torrent = dict(hash="accepted", state="pausedUP", trackers=[{field: url, "tier": 0} for url in urls])
+    if source_type == "rtorrent":
+        torrent.pop("trackers")  # 与现场宿主一致：任务信息没有 tracker 字段。
+        source._proxy.d.multicall2.return_value = [["ACCEPTED", [[url] for url in urls]]]
     source.get_completed_torrents.return_value = [torrent]
     target.get_torrents.return_value = ([], None)
     services = {
@@ -62,6 +65,10 @@ def test_run_tracker_filter(tr, monkeypatch, source_type, include, exclude, urls
     assert totals["success"] == int(expected)
     assert tr.get_torrent_payloads.call_count == int(expected)
     assert target.get_torrents.call_count == int(expected)
+    if source_type == "rtorrent" and (include or exclude) and not include.startswith("https://"):
+        source._proxy.d.multicall2.assert_called_once_with("", "main", "d.hash=", "t.multicall=,t.url=")
+    else:
+        source._proxy.d.multicall2.assert_not_called()
     source.delete_torrents.assert_not_called()
     target.delete_torrents.assert_not_called()
     assert "private-key" not in str(tr.logger.mock_calls)
@@ -100,3 +107,55 @@ def test_post_transfer_does_not_invoke_site_tag(tr, monkeypatch):
     assert "site_tag_result" not in outcome
     plugin._tag_torrent.assert_not_called()
     target.delete_torrents.assert_not_called()
+
+
+@pytest.mark.parametrize("rows", [None, {}, [["HASH"]], [["HASH", None]], [["HASH", [[None]]]]])
+def test_rt_tracker_rejects_malformed_response(tr, rows):
+    instance = Mock()
+    instance._proxy.d.multicall2.return_value = rows
+    with pytest.raises(ValueError):
+        tr._rt_tracker_urls(instance)
+
+
+def test_rt_tracker_missing_connection(tr):
+    with pytest.raises(RuntimeError):
+        tr._rt_tracker_urls(SimpleNamespace(_proxy=None))
+
+
+def test_rt_tracker_reads_supplied_hash_in_one_batch(tr):
+    instance = Mock()
+    torrent_hash = "C0D4CA78F82E240EF9D6BB9B75F7804EA196D52F"
+    instance._proxy.d.multicall2.return_value = [
+        [torrent_hash, [["https://tracker.colapt.com/test/announce"]]],
+        ["OTHER", [["https://other.example/announce"]]],
+    ]
+    result = tr._rt_tracker_urls(instance)
+    assert tr._tracker_domain(result[torrent_hash.lower()][0]) == "tracker.colapt.com"
+    instance._proxy.d.multicall2.assert_called_once()
+
+
+def test_rt_tracker_rpc_failure_preserves_source_and_does_not_export(tr, monkeypatch):
+    source, target = Mock(), Mock()
+    source.get_completed_torrents.return_value = [dict(hash="accepted")]
+    source._proxy.d.multicall2.side_effect = RuntimeError("secret-passkey")
+    services = {
+        "source": SimpleNamespace(name="source", type="rtorrent", instance=source),
+        "target": SimpleNamespace(name="target", type="transmission", instance=target),
+    }
+    plugin = SimpleNamespace(service_info=services.get)
+    task = dict(name="rt22tr", from_downloader="source", to_downloader="target",
+                include_trackers="tracker.colapt.com", exclude_trackers="",
+                delete_source=False, delete_duplicate=False)
+    monkeypatch.setattr(tr, "_transfer_stopped", lambda *a: False)
+    monkeypatch.setattr(tr, "get_torrent_payloads", Mock())
+    monkeypatch.setattr(tr, "begin_transfer", Mock())
+    totals = dict(success=0, fail=0, skip=0, del_dup=0)
+    tr._run_task(plugin, task, "手动", 0, totals)
+    assert totals["fail"] == 1
+    assert totals["success"] == 0
+    tr.get_torrent_payloads.assert_not_called()
+    tr.begin_transfer.assert_not_called()
+    source.stop_torrents.assert_not_called()
+    source.delete_torrents.assert_not_called()
+    assert target.mock_calls == []
+    assert "secret-passkey" not in str(tr.logger.mock_calls)

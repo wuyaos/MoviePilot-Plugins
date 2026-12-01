@@ -41,6 +41,29 @@ def _tracker_domain(url: Any) -> str:
     except (TypeError, ValueError):
         return ""
 
+def _rt_tracker_urls(instance: Any) -> dict[str, list[str]]:
+    """宿主 rt 任务不带 trackers；复用其 RPC 连接一次批量读取，避免逐种子请求。"""
+    proxy = getattr(instance, "_proxy", None)
+    if proxy is None:
+        raise RuntimeError("rTorrent RPC unavailable")
+    rows = proxy.d.multicall2("", "main", "d.hash=", "t.multicall=,t.url=")
+    if not isinstance(rows, (list, tuple)):
+        raise ValueError("Invalid rTorrent tracker response")
+    result = {}
+    for row in rows:
+        if (not isinstance(row, (list, tuple)) or len(row) != 2
+                or not isinstance(row[0], str) or not isinstance(row[1], (list, tuple))):
+            raise ValueError("Invalid rTorrent tracker row")
+        urls = []
+        for tracker in row[1]:
+            if (not isinstance(tracker, (list, tuple)) or len(tracker) != 1
+                    or not isinstance(tracker[0], str)):
+                raise ValueError("Invalid rTorrent tracker URL row")
+            urls.append(tracker[0])
+        result[row[0].lower()] = urls
+    return result
+
+
 def _torrent_state_of(target: Any, dl_type: str) -> Any:
     """读取目的端任务状态，兼容对象（.state/.status）与 dict（部分宿主版本）。"""
     if isinstance(target, dict):
@@ -419,6 +442,19 @@ def _run_task(plugin, task: dict, trigger_source: str, generation: int, totals: 
     except (TypeError, ValueError):
         logger.warning(f"【PT下载中心:转移做种】任务「{task_name}」tracker 筛选配置无效，跳过")
         return
+    rt_trackers = {}
+    if from_service.type == "rtorrent" and (include_trackers or exclude_trackers):
+        if _transfer_stopped(plugin, generation):
+            return
+        try:
+            rt_trackers = _rt_tracker_urls(from_downloader)
+        except Exception as err:
+            # RPC 异常可能包含认证地址或 tracker passkey，仅记录异常类型。
+            logger.warning(f"【PT下载中心:转移做种】任务「{task_name}」rTorrent tracker 查询失败"
+                           f"（{type(err).__name__}），保留源任务，跳过本轮规则")
+            totals["fail"] += 1
+            totals["notify"] = True
+            return
     trans_torrents = []
     candidate_limit = max(1, int(getattr(plugin, "_scan_limit", 500)))
     for torrent in torrents:
@@ -474,7 +510,8 @@ def _run_task(plugin, task: dict, trigger_source: str, generation: int, totals: 
 
         if include_trackers or exclude_trackers:
             try:
-                urls = get_tracker_urls(torrent, from_service.type)
+                urls = (rt_trackers.get(str(hash_str).lower(), []) if from_service.type == "rtorrent"
+                        else get_tracker_urls(torrent, from_service.type))
                 domains = {_tracker_domain(url) for url in urls} - {""}
                 matches = (bool(domains) and "" not in domains
                            and not (domains & exclude_trackers)
