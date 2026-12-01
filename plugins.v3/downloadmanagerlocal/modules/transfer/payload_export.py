@@ -225,8 +225,8 @@ def _rt_export_one(ext: Dict[str, Any], info_hash: str) -> Optional[bytes]:
         auth = (username, password)
     # ruTorrent source 插件的导出入口是 POST action.php（get.php 是部分分支的 GET 变体）。
     for method, url, kwargs in (
-        ("post", f"{webui}/{plugin_path}/action.php", {"data": {"hash": info_hash}}),
-        ("get", f"{webui}/{plugin_path}/get.php", {"params": {"hash": info_hash}}),
+        ("post", f"{webui}/{plugin_path}/action.php", {"data": {"hash": info_hash.upper()}}),
+        ("get", f"{webui}/{plugin_path}/get.php", {"params": {"hash": info_hash.upper()}}),
     ):
         try:
             resp = getattr(requests, method)(

@@ -218,7 +218,7 @@
         "name": "下载中心",
         "description": "转移做种、种子重命名、站点标签、H&R 保护、自动删种、媒体删除联动清理与上传限速，一站式下载管理。",
         "labels": "下载管理,做种,H&R,联动删除",
-        "version": "3.10.2",
+        "version": "3.10.3",
         "icon": "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/downloadmanagerlocal.png",
         "author": "Kurisu, wuyaos",
         "level": 1,
@@ -226,6 +226,7 @@
         "v3.9.26": "上传限速下载器卡片增加实时状态/全局限速/更新时间字段，速度与限速展示统一为 MB/s（存储契约 KiB/bps 不变）",
         "v3.9.25": "分类标签新增标签清理区块：独立开关/计划/清理下载器，定时与一键清理空标签（复用执行前复查与观察模式）；补全不再附带扫描",
         "history": {
+            "v3.10.3": "Normalize ruTorrent export hashes; ignore qB discovery placeholders and correct per-downloader tag counts.",
             "v3.10.2": "修复 rTorrent 源任务缺少 tracker 字段导致转移筛选全部跳过；按规则批量只读查询 tracker，查询失败保留源任务。",
             "v3.10.1": "修复转移筛选后限量；新增 tracker 域名包含/排除筛选；紧凑任务列表与安全清理展示历史；统一弹窗按钮并修正站点诊断归属。",
             "v3.10.0": "修复转移包含标签被无标签开关绕过；未填写标签时不限制标签；修复停用及首次未运行规则的删除策略摘要；移除旧无标签放行兼容字段。",

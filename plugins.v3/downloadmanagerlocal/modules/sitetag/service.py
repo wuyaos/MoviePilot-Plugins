@@ -27,7 +27,7 @@ except ImportError:  # 兼容仅加载站点标签模块的旧宿主夹具
 def _safe_url_domain(url: str) -> str:
     """提取 tracker 域名；单个损坏的 tracker 不应中断整轮历史补全。"""
     value = str(url or "").strip()
-    if not value:
+    if not value or value in {"** [DHT] **", "** [PeX] **", "** [LSD] **"}:
         return ""
     try:
         return str(get_url_domain(value) or "").strip()
@@ -813,6 +813,7 @@ def complement_history(plugin, config: dict | None = None) -> dict:
             logger.warning(f"【PT下载中心:站点标签】 补全：下载器 {service.name} 获取种子失败，跳过")
             continue
         matched = 0
+        no_change_before = summary["no_change"]
         for torrent in torrents or []:
             round_stats["checked"] += 1
             outcome = _apply_metadata(plugin, service, torrent, cfg)
@@ -839,7 +840,7 @@ def complement_history(plugin, config: dict | None = None) -> dict:
         state["matched"][service.name] = matched
         logger.info(
             f"【PT下载中心:站点标签】 补全：{service.name} 扫描 {len(torrents or [])} 条，"
-            f"补全 {matched} 条，无变更 {summary['no_change']} 条"
+            f"补全 {matched} 条，无变更 {summary['no_change'] - no_change_before} 条"
         )
     logger.info(
         f"【PT下载中心:站点标签】 历史补全汇总：补全 {result['completed']}，跳过 {result['skipped']}，"
