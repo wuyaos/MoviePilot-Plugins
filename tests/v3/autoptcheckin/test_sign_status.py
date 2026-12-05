@@ -57,8 +57,8 @@ def test_signin_unadapted_protocol_never_submits(kind, mode):
 
 def test_history_keeps_new_states_outside_four_counters():
     store = HistoryStore()
-    for status in (SignStatus.MAINTENANCE, SignStatus.NETWORK_ERROR, SignStatus.PROTOCOL_PENDING):
-        store.append(SignResult(status, site_id='fixture'))
+    for i, status in enumerate((SignStatus.MAINTENANCE, SignStatus.NETWORK_ERROR, SignStatus.PROTOCOL_PENDING)):
+        store.append(SignResult(status, site_id=f'fixture{i}'))
     assert {item['status'] for item in store.list()['items']} == {'pending'}
     assert {item['reason'] for item in store.list()['items']} == {'maintenance', 'network_error', 'protocol_pending'}
     assert store.today_counts() == dict(signed=0, failed=0, pending=3)
