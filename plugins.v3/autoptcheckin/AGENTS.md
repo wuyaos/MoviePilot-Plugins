@@ -11,7 +11,7 @@
 - 旧 verifier 链（`verifiers/`、`core/verification.py`、`SignRunner.run/run_login`）与 UID 防串号按 2026-10-28 用户裁决删除：生产回读只走 `core/nexus.py` 声明链与 `core/native.py` 的 `read_login_twice`／无条件新页回读，证据只保留消息文本与本人行日期；`Evidence.uid`/`Credential.uid` 字段保留，仅不再自动解析。
 
 ## 验证
-- `PYTHONIOENCODING=utf-8 micromamba run -n base python -m pytest tests/v3/autoptcheckin`
+- `PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest tests/v3/autoptcheckin`
 - 不在离线测试中放置 Cookie、Token 或真实 URL 请求。
 
 ## UI 契约

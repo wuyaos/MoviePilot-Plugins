@@ -1,0 +1,32 @@
+# MoviePilot 插件仓库测试环境（Windows / micromamba）
+#
+# 创建：
+#   micromamba create -n mp-plugins-test -f scripts/setup_test_env.yml
+# 运行：
+#   cd 仓库根目录
+#   PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest tests/v3 -q
+#
+# 仅直接依赖；conda/pip 传递依赖（urllib3、soupsieve、pluggy 等）自动解析。
+# curl_cffi 必须有：autoptcheckin 大量用例走真实 cffi 传输，缺失会以 ERROR 形式失败。
+name: mp-plugins-test
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - APScheduler==3.11.3
+      - beautifulsoup4==4.15.0
+      - curl_cffi==0.17.0
+      - httpx==0.29.0
+      - lxml==6.2.1
+      - pillow==13.0.0
+      - pydantic==2.14.4
+      - pycryptodome==4.7.0
+      - PyOTP==2.12.4
+      - pytest==9.2.0
+      - qbittorrent-api==2026.11.0
+      - requests==2.34.2
+      - ruamel.yaml==0.19.1
+      - pytz==2026.6
+      - tzlocal==5.4.5

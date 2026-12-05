@@ -75,6 +75,6 @@ npm run build
 
 ```bash
 find plugins.v2/farmauto -name '*.py' -print0 | xargs -0 -n1 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())'
-python3 -m pytest plugins.v2/farmauto/tests/ -q
+PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest plugins.v2/farmauto/tests/ -q
 test ! -e plugins.v2/farmauto/package-lock.json
 ```

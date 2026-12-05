@@ -3,9 +3,9 @@
 set -e
 cd /d/work/project/person/MoviePilot-Plugins
 echo "== 1. 离线测试 =="
-C:/app/scoop/apps/micromamba/2.9.0-0/base/python.exe -m pytest tests/v3/autoptcheckin -q
+PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest tests/v3/autoptcheckin -q
 echo "== 2. package.v3.json 合法性 =="
-micromamba run -n base python -m json.tool package.v3.json >/dev/null && echo "json-ok"
+micromamba run -n mp-plugins-test python -m json.tool package.v3.json >/dev/null && echo "json-ok"
 echo "== 3. dist 产物存在 =="
 ls plugins.v3/autoptcheckin/dist/assets/remoteEntry.js >/dev/null && echo "dist-ok"
 echo "== 4. 宿主装载（需本地实例运行） =="

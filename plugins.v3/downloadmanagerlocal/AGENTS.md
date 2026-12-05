@@ -316,7 +316,7 @@ Vue helper 仅在顶层字段恰为 `success/message/data` 且 `success` 为布�
 
 ## 10. 验证与调试
 
-- 离线回归：`python -m pytest tests/v3/downloadmanagerlocal/ -q`（V3 测试在 `tests/v3/downloadmanagerlocal/`）。
+- 离线回归：`PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest tests/v3/downloadmanagerlocal/ -q`（V3 测试在 `tests/v3/downloadmanagerlocal/`）。
 - 语法自检：`python -c "import ast; ast.parse(open('<file>').read())"`。
 - 前端构建：在 `frontend.v3/downloadmanagerlocal/` 内 `vite build`，产物输出到 `plugins.v3/downloadmanagerlocal/dist/`（须含 `dist/assets/remoteEntry.js`，不打包 vuetify 共享）。
 - 本地 MP V3 调试：后端 `http://127.0.0.1:17430`、前端 `17431`；启动/鉴权/部署/reload 见本地仓库 `D:/work/project/person/MoviePilot-Plugins/docs/mp-local-debug.md`。

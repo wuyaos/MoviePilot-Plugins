@@ -58,7 +58,7 @@
 ## 验证
 
 ```bash
-PYTHONIOENCODING=utf-8 C:/app/scoop/apps/micromamba/2.9.0-0/base/envs/mp3/python.exe -m pytest tests/v3/pttaskflow -q
+PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest tests/v3/pttaskflow -q
 micromamba run -n base python scripts/validate_plugin.py --repo . --target v3 --plugin pttaskflow --class-name PtTaskFlow --pretty --pyflakes
 micromamba run -n base python -c "import ast,pathlib;[ast.parse(p.read_bytes()) for p in pathlib.Path('plugins.v3/pttaskflow').rglob('*.py')];print('AST OK')"
 micromamba run -n base python -m json.tool package.v3.json >/dev/null

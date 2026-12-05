@@ -29,4 +29,4 @@
 - 配置页为单页滚动布局（基础设置 → 执行调度 → 论坛站点区），站点少不拆 Tab；站点卡与凭据输入由 `/stats` 返回的注册表和 `credential.fields` 驱动；新增站点不得在 Vue 中增加站点 ID 分支。
 - 复用 `frontend.v3/forumsignin/src/preview.css` 的 `--ptc-*` 变量、深浅色和玻璃主题观察器，不添加另一套样式/渲染路径。
 - 构建：在 `frontend.v3/forumsignin/` 执行 `npm ci --ignore-scripts && npm run build`，直接输出到 `plugins.v3/forumsignin/dist/`；`distbak/` 保留迁移前备份。
-- 离线测试：`PYTHONIOENCODING=utf-8 micromamba run -n base python -m pytest tests/v3/forumsignin`。
+- 离线测试：`PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest tests/v3/forumsignin`。
