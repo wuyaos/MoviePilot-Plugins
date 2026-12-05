@@ -20,6 +20,7 @@ import sys
 import types
 from pathlib import Path
 from unittest.mock import Mock
+import pytest
 
 PLUGIN = Path(__file__).resolve().parents[3] / "plugins.v3" / "downloadmanagerlocal"
 PREFIX = "app.plugins.downloadmanagerlocal"
@@ -39,6 +40,23 @@ def _stub(name, is_package=False, **attrs):
     sys.modules[name] = mod
     _stubs[name] = mod
     return mod
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _restore_sys_modules():
+    """文件结束后还原 sys.modules，避免本文件的桩（含 app.sdk.config）污染其他目录。
+
+    桩在本文件用例首次调用 _ensure_loaded 时才注入，模块级 fixture 的 teardown 覆盖
+    其整个生命周期；不还原会让同会话后续目录看到可导入的 app.sdk.config（例如
+    forumsignin 的定时服务分支会意外命中，多注册一条 ForumSigninScheduled）。
+    """
+    saved = dict(sys.modules)
+    yield
+    for name in [key for key in sys.modules if key not in saved]:
+        sys.modules.pop(name, None)
+    for name, module in saved.items():
+        if sys.modules.get(name) is not module:
+            sys.modules[name] = module
 
 
 def _load_real(relpath: str, name: str):
