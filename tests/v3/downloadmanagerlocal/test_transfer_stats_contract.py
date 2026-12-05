@@ -1,6 +1,7 @@
 """P5A: real transaction persistence/statistics, with downloader boundaries replaced."""
 import copy
 import sys
+import types
 
 from test_transfer_pipeline import runtime, begin, cycle  # noqa: F401
 
@@ -87,8 +88,21 @@ def test_rollback_retries_are_inflight_not_terminal_failures(runtime):
     assert stats(r)['failure_today_count'] == 0
 
 
-def test_hidden_marker_survives_save_and_new_transaction_is_not_hidden(runtime):
+def test_hidden_marker_survives_save_and_new_transaction_is_not_hidden(runtime, monkeypatch):
     r = runtime
+    # Windows 的 time.time() 粒度约 15.6ms：两次 begin 若落在同一时钟刻度，新事务
+    # created_at 与旧记录相等，_preserve_history_hidden 会误判"同一事务"把
+    # history_hidden 带给新事务（flake：同命令时过时不过）。注入严格递增时钟，
+    # 只影响 pipeline 模块，解除对时钟刻度的耦合。
+    real = r.pipeline.time
+    counter = [real.time()]
+
+    def _tick():
+        counter[0] += 1.0
+        return counter[0]
+
+    monkeypatch.setattr(r.pipeline, 'time', types.SimpleNamespace(
+        time=_tick, monotonic=real.monotonic))
     assert begin(r)
     r.data['source-abc'].update(history_hidden=True, hr_protected=True)
     snapshot = copy.deepcopy(r.data['source-abc'])
