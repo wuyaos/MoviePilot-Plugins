@@ -22,7 +22,7 @@ from .core.native import run_native, run_native_login, run_integration
 from .core.custom import run_custom, CustomNexusSignin
 from .core.state_store import DISABLED, FAILED, GATE_SKIPS, PENDING, SUCCESS, TrackStateStore
 from .core.notify import format_round_notifications
-from typing import Any
+from typing import Any, Dict, List
 
 try:
     from app.sdk.plugin import _PluginBase
@@ -38,7 +38,7 @@ class AutoPtCheckin(_PluginBase):
     plugin_id = "AutoPtCheckin"
     plugin_name = "PT 签到中心"
     plugin_desc = "PT 站点自动签到与模拟登录"
-    plugin_version = "4.3.27"
+    plugin_version = "4.3.28"
     plugin_author = "wuyaos"
     plugin_config_prefix = "autoptcheckin_"
 

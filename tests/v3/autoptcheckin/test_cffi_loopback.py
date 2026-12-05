@@ -13,6 +13,12 @@ from autoptcheckin.core.native import NativeHttpClient
 from autoptcheckin.core.credentials import Credential
 
 
+def header(row, name):
+    """Case-insensitive header lookup: curl_cffi 0.17 canonicalizes header names."""
+    return row[name] if name in row else next(
+        value for key, value in row.items() if key.lower() == name.lower())
+
+
 def test_actual_cffi_preserves_body_headers_and_redirect_image_session(monkeypatch):
     from curl_cffi import requests
     assert requests.Session.__module__.startswith('curl_cffi.')
@@ -56,10 +62,10 @@ def test_actual_cffi_preserves_body_headers_and_redirect_image_session(monkeypat
             http.post(base + '/claim', json={'mode': 'fixed'}, headers={'X-CSRF-Token': 'fixture'})
         form, payload = [row for row in seen if row[0] == 'POST']
         assert parse_qs(form[3].decode()) == {'claim': ['1'], 'tag': ['a', 'b']}
-        assert form[2]['X-CSRF-Token'] == 'fixture' and form[2]['Referer'] == base + '/landing'
-        assert 'flow=one' in form[2]['Cookie'] and 'image=fresh' in form[2]['Cookie']
+        assert header(form[2], 'X-CSRF-Token') == 'fixture' and header(form[2], 'Referer') == base + '/landing'
+        assert 'flow=one' in header(form[2], 'Cookie') and 'image=fresh' in header(form[2], 'Cookie')
         assert json.loads(payload[3]) == {'mode': 'fixed'}
-        assert payload[2]['X-CSRF-Token'] == 'fixture'
+        assert header(payload[2], 'X-CSRF-Token') == 'fixture'
         image = next(row for row in seen if row[1] == '/image')
         assert image[2]['Referer'] == base + '/landing' and 'flow=one' in image[2]['Cookie']
         network.RequestUtils.assert_not_called()
@@ -131,8 +137,8 @@ def test_hxpt_real_transports_do_not_replay_redirected_post(monkeypatch):
                     ('GET', '/api/v1/attendance'), ('POST', '/api/v1/attendance/checkin'),
                     ('GET', '/api/v1/attendance')]
                 post = seen[1][2]
-                assert post['x-csrf-token'] == 'fresh+token'
-                assert 'flux_csrf=fresh%2Btoken' in post['Cookie']
+                assert header(post, 'x-csrf-token') == 'fresh+token'
+                assert 'flux_csrf=fresh%2Btoken' in header(post, 'Cookie')
             finally:
                 server.shutdown(); server.server_close(); worker.join(timeout=5)
                 assert not worker.is_alive()
