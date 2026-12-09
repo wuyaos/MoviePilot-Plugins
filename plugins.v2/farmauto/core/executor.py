@@ -1001,6 +1001,15 @@ class FarmExecutor:
             else:
                 return ActionResult(operation, target, False, message="未知操作"), farm_html
 
+            if not parsed.get("success"):
+                # 失败时记录站点返回的可见文本，完整 HTML 记到 debug，便于定位站点改版
+                self._log(
+                    "warning",
+                    f"{site_config.site_name} {self.ACTION_NAMES.get(operation, operation)} {target} "
+                    f"站点返回（{self._error_context(None, action_url)}）："
+                    f"{site_config._action_result_text(response.text)[:800]}",
+                )
+                self._log("debug", f"{site_config.site_name} {operation} {action_url} 原始HTML：{response.text}")
             success = bool(parsed.get("success"))
             profit = 0
             message = str(parsed.get("message") or "")

@@ -221,7 +221,9 @@ class FarmSiteConfig(ABC):
 
     @staticmethod
     def _action_result_text(html: str) -> str:
-        return " ".join(re.sub(r"<[^>]+>", " ", html or "").split())
+        # 只保留可见文本：script/style 里的字符串（如「请求失败，请稍后重试」）不参与成败判断
+        visible = re.sub(r"<(script|style)\b.*?</\1\s*>", " ", html or "", flags=re.DOTALL | re.IGNORECASE)
+        return " ".join(re.sub(r"<[^>]+>", " ", visible).split())
 
     @staticmethod
     def _has_action_failure(text: str) -> bool:

@@ -11,6 +11,14 @@ class NovaHDConfig(FarmSiteConfig):
     domains = ["pt.novahd.top", "novahd.top"]
     base_url = "https://pt.novahd.top"
     currency = "魔力"
+
+    @classmethod
+    def _action_result_text(cls, html: str) -> str:
+        # 动作结果整页返回，提示语固定在 <div class="message">；有则只取它，避免页面其他文字干扰判断
+        match = re.search(r'<div\s+class=["\']message["\'][^>]*>(.*?)</div>', html or "", re.DOTALL | re.IGNORECASE)
+        if match:
+            return cls._text(match.group(1))
+        return super()._action_result_text(html)
     capabilities = {"harvest_all", "expiry_sale", "warehouse_pagination"}
 
     @staticmethod
