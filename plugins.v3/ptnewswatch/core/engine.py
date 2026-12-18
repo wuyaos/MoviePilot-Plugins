@@ -8,10 +8,15 @@ from typing import Callable
 from app.sdk.config import settings
 from app.sdk.logging import logger
 
-from .auth.cookiecloud import resolve_invites_cookie
+from .auth.cookiecloud import (
+    refresh_site_cookie,
+    resolve_fengchao_cookie,
+    resolve_invites_cookie,
+)
 from .auth.mp_site_cookie import resolve_site_auth
 from .config import PluginConfig
 from .fetchers.feed import FeedFetcher
+from .fetchers.fengchao_board import FengchaoBoardFetcher
 from .fetchers.nexus_topic import NexusTopicFetcher
 from .models import SourceAuthMode, SourceFetchResult
 from .notifier import build_digest_text
@@ -36,12 +41,15 @@ class DigestEngine:
         proxy_url = _proxy_url() if self.config.use_proxy else None
         feed_fetcher = FeedFetcher(proxy_url=proxy_url)
         topic_fetcher = NexusTopicFetcher(proxy_url=proxy_url, pages=2)
+        fengchao_fetcher = FengchaoBoardFetcher(proxy_url=proxy_url)
         instances = build_source_instances(self.config, source_filter)
         results: list[SourceFetchResult] = []
         new_entries = []
         observed_entries = []
         site_auth_cache = {}
         invites_cookie: str | None = None
+        fengchao_cookie: str | None = None
+        fengchao_refreshed = False
         instance_totals = Counter(source.base_id for source in instances)
         instance_positions: Counter = Counter()
 
@@ -55,21 +63,38 @@ class DigestEngine:
                     if source.base_id not in site_auth_cache:
                         site_auth_cache[source.base_id] = resolve_site_auth(source.site_domain)
                     result = topic_fetcher.fetch(source, site_auth_cache[source.base_id])
-                else:
-                    cookie = ""
-                    if source.auth_mode == SourceAuthMode.INVITES_COOKIE:
-                        if invites_cookie is None:
-                            invites_cookie, should_save = resolve_invites_cookie(self.config.invites_cookie)
-                            if should_save:
-                                self.config.invites_cookie = invites_cookie
-                                self.save_config(self.config)
-                        cookie = invites_cookie or ""
-                        if not cookie:
-                            result = _failure(source, "药丸 Cookie 未配置且 CookieCloud 未匹配")
-                        else:
-                            result = feed_fetcher.fetch(source, cookie=cookie)
+                elif source.auth_mode == SourceAuthMode.FENGCHAO_COOKIE:
+                    if fengchao_cookie is None:
+                        fengchao_cookie, should_save = resolve_fengchao_cookie(self.config.fengchao_cookie)
+                        if should_save:
+                            self.config.fengchao_cookie = fengchao_cookie
+                            self.save_config(self.config)
+                            fengchao_refreshed = True
+                    if not fengchao_cookie:
+                        result = _failure(source, "蜂巢 Cookie 未配置且 CookieCloud 未匹配")
                     else:
-                        result = feed_fetcher.fetch(source)
+                        result = fengchao_fetcher.fetch(source, cookie=fengchao_cookie)
+                        if not result.success and "Cookie 已失效" in result.error and not fengchao_refreshed:
+                            fengchao_refreshed = True
+                            renewed = refresh_site_cookie(fengchao_cookie, site_url="https://fengchao.chat/")
+                            if renewed:
+                                fengchao_cookie = renewed
+                                self.config.fengchao_cookie = renewed
+                                self.save_config(self.config)
+                                result = fengchao_fetcher.fetch(source, cookie=fengchao_cookie)
+                elif source.auth_mode == SourceAuthMode.INVITES_COOKIE:
+                    if invites_cookie is None:
+                        invites_cookie, should_save = resolve_invites_cookie(self.config.invites_cookie)
+                        if should_save:
+                            self.config.invites_cookie = invites_cookie
+                            self.save_config(self.config)
+                    cookie = invites_cookie or ""
+                    if not cookie:
+                        result = _failure(source, "药丸 Cookie 未配置且 CookieCloud 未匹配")
+                    else:
+                        result = feed_fetcher.fetch(source, cookie=cookie)
+                else:
+                    result = feed_fetcher.fetch(source)
             except Exception as error:
                 result = _failure(source, str(error)[:300])
 

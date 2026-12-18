@@ -77,3 +77,25 @@ def test_seen_entry_refreshes_recent_content_without_notification():
     assert notifications == []
     assert len(state["recent_entries"]) == 1
     assert state["recent_entries"][0]["content"] == "updated"
+
+def test_normalize_state_migrates_legacy_fengchao_post_ids_without_duplicate_push():
+    state = normalize_state({"sources": {"fengchao_pt": {
+        "seen_entry_ids": [
+            "https://pting.club/posts/8330",
+            "https://pting.club/posts/8330/",
+            "https://fengchao.chat/posts/8330",
+        ],
+        "last_success_at": "2026-12-17T00:00:00Z",
+    }}})
+    assert state["sources"]["fengchao_pt"]["seen_entry_ids"] == ["https://fengchao.chat/posts/8330"]
+    assert state["sources"]["fengchao_pt"]["initialized"] is True
+
+    new_entries = apply_source_result(
+        state,
+        result(
+            [entry("https://fengchao.chat/posts/8330", "fengchao_pt", "已见旧帖")],
+            source_id="fengchao_pt",
+        ),
+    )
+    assert new_entries == []
+    assert state["sources"]["fengchao_pt"]["seen_entry_ids"] == ["https://fengchao.chat/posts/8330"]

@@ -1,6 +1,7 @@
 """PTNewsWatch PluginData 状态、来源水位、时间轴和运行历史。"""
 from __future__ import annotations
 
+import re
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -30,7 +31,7 @@ def normalize_state(raw: Any) -> dict[str, Any]:
                 continue
             if isinstance(source_state.get("seen_entry_ids"), list):
                 source_state["seen_entry_ids"] = list(dict.fromkeys(
-                    str(value) for value in source_state["seen_entry_ids"] if value
+                    _migrate_seen_id(str(value)) for value in source_state["seen_entry_ids"] if value
                 ))[-MAX_SEEN_PER_SOURCE:]
             if "initialized" not in source_state:
                 source_state["initialized"] = bool(
@@ -127,3 +128,12 @@ def _iso(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+_LEGACY_FENGCHAO_POST = re.compile(r"^https?://(?:www\.)?pting\.club/posts/([A-Za-z0-9_-]+)/?$", re.I)
+
+
+def _migrate_seen_id(value: str) -> str:
+    match = _LEGACY_FENGCHAO_POST.match(value.strip())
+    if match:
+        return f"https://fengchao.chat/posts/{match.group(1)}"
+    return value

@@ -10,12 +10,14 @@ class SourceKind(StrEnum):
     RSS = "rss"
     ATOM = "atom"
     NEXUS_TOPIC = "nexus_topic"
+    FENGCHAO_BOARD = "fengchao_board"
 
 
 class SourceAuthMode(StrEnum):
     PUBLIC = "public"
     MP_SITE_COOKIE = "mp_site_cookie"
     INVITES_COOKIE = "invites_cookie"
+    FENGCHAO_COOKIE = "fengchao_cookie"
 
 
 @dataclass(frozen=True)

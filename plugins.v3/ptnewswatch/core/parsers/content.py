@@ -111,6 +111,23 @@ def bbcode_to_text(value: str) -> str:
     text = _BBCODE_KNOWN_TAGS.sub("", text)
     return normalize_text(text, markdown_hints=False)
 
+_MD_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+", re.M)
+_MD_RULE = re.compile(r"^\s*([-*_])\1{2,}\s*$", re.M)
+_MD_IMAGE = re.compile(r"!\[[^\]]*\]\(https?://[^)]+\)")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
+_MD_EMPHASIS = re.compile(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1")
+
+
+def markdown_to_text(value: str) -> str:
+    """将蜂巢等来源的 Markdown 摘要转为保留段落、引用和链接的纯文本。"""
+    text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = _MD_IMAGE.sub("[图片]", text)
+    text = _MD_LINK.sub(r"\1：\2", text)
+    text = _MD_HEADING.sub("", text)
+    text = _MD_RULE.sub("", text)
+    text = _MD_EMPHASIS.sub(r"\2", text)
+    return normalize_text(text, markdown_hints=False)
+
 
 def _replace_named_url(match: re.Match) -> str:
     href = match.group(1).strip().strip("\"'")

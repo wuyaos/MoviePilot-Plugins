@@ -109,10 +109,10 @@ def fetch_cookiecloud_cookie(site_url: str) -> str:
     return find_cookie_for_url(load_cookiecloud_cookies(), site_url)
 
 
-def resolve_invites_cookie(
+def resolve_site_cookie(
     configured_cookie: str,
     *,
-    site_url: str = "https://invites.fun/",
+    site_url: str,
     fetcher: Callable[[str], str] = fetch_cookiecloud_cookie,
 ) -> tuple[str, bool]:
     """返回 (cookie, 是否需要完整回写插件配置)。"""
@@ -121,3 +121,36 @@ def resolve_invites_cookie(
         return configured, False
     fetched = (fetcher(site_url) or "").strip()
     return fetched, bool(fetched)
+
+
+def refresh_site_cookie(
+    current_cookie: str,
+    *,
+    site_url: str,
+    fetcher: Callable[[str], str] = fetch_cookiecloud_cookie,
+) -> str:
+    """Cookie 失效时尝试从 CookieCloud 拉取新值；与旧值相同或为空则返回空串。"""
+    fetched = (fetcher(site_url) or "").strip()
+    if fetched and fetched != (current_cookie or "").strip():
+        return fetched
+    return ""
+
+
+def resolve_invites_cookie(
+    configured_cookie: str,
+    *,
+    site_url: str = "https://invites.fun/",
+    fetcher: Callable[[str], str] = fetch_cookiecloud_cookie,
+) -> tuple[str, bool]:
+    """药丸 Atom Cookie：手工配置优先，空值时 CookieCloud 精确补取。"""
+    return resolve_site_cookie(configured_cookie, site_url=site_url, fetcher=fetcher)
+
+
+def resolve_fengchao_cookie(
+    configured_cookie: str,
+    *,
+    site_url: str = "https://fengchao.chat/",
+    fetcher: Callable[[str], str] = fetch_cookiecloud_cookie,
+) -> tuple[str, bool]:
+    """蜂巢 Cookie：手工配置优先，空值时 CookieCloud 精确补取。"""
+    return resolve_site_cookie(configured_cookie, site_url=site_url, fetcher=fetcher)
