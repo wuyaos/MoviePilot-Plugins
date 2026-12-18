@@ -351,12 +351,13 @@
         "name": "PT 资讯动态监控",
         "description": "汇总 PT 论坛主题、RSS 与 Atom 新消息，仅推送未见动态。",
         "labels": "PT,论坛,RSS,Atom,资讯",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "icon": "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/signin.png",
         "author": "wuyaos",
         "level": 2,
         "system_version": ">=3.0.0",
         "history": {
+            "v1.1.1": "移除「蜂巢 · PT邀请专区」来源并自动清理历史配置键；优化资讯时间轴显示（按本地日期分组、左侧站点色条卡片、原生可换行标题链接与原帖快捷入口、紧凑短来源标签、过滤冗余引用空行并限制 6 行预览）。",
             "v1.1.0": "适配蜂巢新版（fengchao.chat）版块 JSON API（/api/boards/<slug>/posts?sort=new），过滤跨版全局置顶并规范化 Markdown 摘要；新增蜂巢 Cookie 手工配置与 CookieCloud 自动补取/401 自动续期，支持旧 pting.club 地址与历史已见水位自动迁移，优化配置页与数据页展示。",
             "v1.0.0": "自 V2 v0.2.0 迁移为 V3 专用插件：适配 app.sdk 宿主接口、V3 CookieCloud 原生自解密与 dict envelope API，沿用宿主 Vuetify 渲染；修复 TJUPT 论坛迁移新版 SPA（/v2/forum/）导致的「论坛最后一页未解析到帖子」读取失败，接入 /api/v2/forum JSON API 与 BBCode 文本规范化，兼容旧 forums.php 重定向与新 /v2/forum/t|p 地址且保留历史已见水位。"
         }

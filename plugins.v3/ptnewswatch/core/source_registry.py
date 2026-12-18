@@ -31,15 +31,6 @@ SOURCES: tuple[SourceSpec, ...] = (
         site_domain="fengchao.chat",
     ),
     SourceSpec(
-        source_id="fengchao_invites",
-        site_id="fengchao",
-        title="蜂巢 · PT邀请专区",
-        kind=SourceKind.FENGCHAO_BOARD,
-        url="https://fengchao.chat/boards/pt-invites",
-        auth_mode=SourceAuthMode.FENGCHAO_COOKIE,
-        site_domain="fengchao.chat",
-    ),
-    SourceSpec(
         source_id="invites_pt_fy",
         site_id="invites",
         title="药丸 · PT_FY 标签活动",

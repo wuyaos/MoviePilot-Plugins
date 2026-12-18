@@ -29,12 +29,10 @@ class PluginConfig:
     source_pter_digest_enabled: bool = False
     source_tjupt_digest_enabled: bool = False
     source_fengchao_pt_enabled: bool = False
-    source_fengchao_invites_enabled: bool = False
     source_invites_pt_fy_enabled: bool = False
     source_pter_digest_urls: str = _DEFAULT_URLS["pter_digest"]
     source_tjupt_digest_urls: str = _DEFAULT_URLS["tjupt_digest"]
     source_fengchao_pt_urls: str = _DEFAULT_URLS["fengchao_pt"]
-    source_fengchao_invites_urls: str = _DEFAULT_URLS["fengchao_invites"]
     source_invites_pt_fy_urls: str = _DEFAULT_URLS["invites_pt_fy"]
 
     @classmethod

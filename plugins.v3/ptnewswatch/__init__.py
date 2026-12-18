@@ -23,7 +23,7 @@ class PTNewsWatch(_PluginBase):
     plugin_name = "PT 资讯动态监控"
     plugin_desc = "汇总 PT 论坛主题、RSS 与 Atom 新消息"
     plugin_icon = "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/signin.png"
-    plugin_version = "1.1.0"
+    plugin_version = "1.1.1"
     plugin_author = "wuyaos"
     author_url = "https://github.com/wuyaos"
     plugin_config_prefix = "ptnewswatch_"
@@ -49,12 +49,13 @@ class PTNewsWatch(_PluginBase):
             self._config_error = str(error)
             logger.error("PTNewsWatch 配置错误：%s", self._config_error)
         manual_requested = self.config.onlyonce
-        remove_legacy_first_run = "first_run_push_recent" in raw_config
-        migrated_fengchao_urls = any(
-            raw_config.get(key) and str(raw_config.get(key)).strip() != self.config.to_dict().get(key)
-            for key in ("source_fengchao_pt_urls", "source_fengchao_invites_urls")
+        legacy_keys = ("first_run_push_recent", "source_fengchao_invites_enabled", "source_fengchao_invites_urls")
+        remove_legacy_keys = any(key in raw_config for key in legacy_keys)
+        migrated_fengchao_urls = bool(
+            raw_config.get("source_fengchao_pt_urls")
+            and str(raw_config.get("source_fengchao_pt_urls")).strip() != self.config.source_fengchao_pt_urls
         )
-        if manual_requested or remove_legacy_first_run or migrated_fengchao_urls:
+        if manual_requested or remove_legacy_keys or migrated_fengchao_urls:
             self.config.onlyonce = False
             # 完整回写已知字段，同步旧配置迁移且不覆盖其它配置。
             self.update_config(self.config.to_dict())

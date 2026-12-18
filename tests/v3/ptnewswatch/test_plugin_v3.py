@@ -5,7 +5,7 @@ def test_v3_plugin_contract_and_render_mode():
     plugin = PTNewsWatch()
     assert getattr(plugin, "_super_inited", False) is True
     assert plugin.plugin_id == "PTNewsWatch"
-    assert plugin.plugin_version == "1.1.0"
+    assert plugin.plugin_version == "1.1.1"
     assert plugin.plugin_icon.startswith("https://")
     assert plugin.get_render_mode() == ("vuetify", None)
 
@@ -63,12 +63,16 @@ def test_v3_init_migrates_legacy_fengchao_urls_and_saves_full_config():
         "cron": "30 */12 * * *",
         "source_fengchao_pt_enabled": True,
         "source_fengchao_pt_urls": "https://pting.club/boards/pt/rss.xml",
+        "source_fengchao_invites_enabled": True,
+        "source_fengchao_invites_urls": "https://fengchao.chat/boards/pt-invites",
     })
     assert plugin._config_error == ""
     assert plugin.config.source_fengchao_pt_urls == "https://fengchao.chat/boards/pt"
     assert len(plugin._saved_configs) == 1
     saved = plugin._saved_configs[-1]
     assert saved["source_fengchao_pt_urls"] == "https://fengchao.chat/boards/pt"
+    assert "source_fengchao_invites_enabled" not in saved
+    assert "source_fengchao_invites_urls" not in saved
     assert saved["enabled"] is True
     assert saved["cron"] == "30 */12 * * *"
     assert saved["source_fengchao_pt_enabled"] is True

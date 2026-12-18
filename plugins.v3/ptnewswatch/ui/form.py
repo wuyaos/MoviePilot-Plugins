@@ -11,7 +11,6 @@ SOURCE_COLORS: dict[str, str] = {
     "pter_digest": "blue-grey",
     "tjupt_digest": "indigo",
     "fengchao_pt": "amber",
-    "fengchao_invites": "orange",
     "invites_pt_fy": "purple",
 }
 
@@ -19,7 +18,6 @@ _SOURCE_ICONS: dict[str, str] = {
     "pter_digest": "mdi-cloud-outline",
     "tjupt_digest": "mdi-school-outline",
     "fengchao_pt": "mdi-beehive-outline",
-    "fengchao_invites": "mdi-email-fast-outline",
     "invites_pt_fy": "mdi-pill",
 }
 

@@ -487,7 +487,7 @@ def test_engine_fengchao_401_with_same_cookiecloud_cookie_does_not_retry_loop(mo
     ("source_id", "raw", "expected"),
     [
         ("fengchao_pt", "https://pting.club/boards/pt/rss.xml", "https://fengchao.chat/boards/pt"),
-        ("fengchao_invites", "https://pting.club/boards/pt-invites", "https://fengchao.chat/boards/pt-invites"),
+        ("fengchao_pt", "https://pting.club/boards/pt-invites", "https://fengchao.chat/boards/pt-invites"),
         ("fengchao_pt", "https://fengchao.chat/boards/pt/rss.xml", "https://fengchao.chat/boards/pt"),
         ("fengchao_pt", "https://fengchao.chat/boards/pt", "https://fengchao.chat/boards/pt"),
         (
