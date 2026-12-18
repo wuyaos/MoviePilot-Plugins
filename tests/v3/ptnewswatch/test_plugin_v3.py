@@ -5,7 +5,7 @@ def test_v3_plugin_contract_and_render_mode():
     plugin = PTNewsWatch()
     assert getattr(plugin, "_super_inited", False) is True
     assert plugin.plugin_id == "PTNewsWatch"
-    assert plugin.plugin_version == "1.1.1"
+    assert plugin.plugin_version == "1.1.2"
     assert plugin.plugin_icon.startswith("https://")
     assert plugin.get_render_mode() == ("vuetify", None)
 
@@ -78,3 +78,27 @@ def test_v3_init_migrates_legacy_fengchao_urls_and_saves_full_config():
     assert saved["source_fengchao_pt_enabled"] is True
     assert "source_tjupt_digest_urls" in saved
     assert "fengchao_cookie" in saved
+
+def test_v3_api_test_notify_uses_latest_recent_entry_without_mutating_state():
+    plugin = PTNewsWatch()
+    plugin.init_plugin({"enabled": True})
+    plugin.save_data("state", {
+        "sources": {"fengchao_pt": {"seen_entry_ids": ["https://fengchao.chat/posts/11319"]}},
+        "recent_entries": [{
+            "source_id": "fengchao_pt",
+            "base_source_id": "fengchao_pt",
+            "source_title": "蜂巢 · PT生态",
+            "entry_id": "https://fengchao.chat/posts/11319",
+            "title": "最新测试帖",
+            "author": "mytharrow",
+            "content": "测试正文",
+            "link": "https://fengchao.chat/posts/11319",
+            "published_at": "2026-12-17T14:12:50Z",
+        }],
+    })
+    resp = plugin.api_test_notify()
+    assert resp["success"] is True
+    assert resp["data"]["preview_used"] is True
+    assert len(plugin._sent_messages) == 1
+    assert "最新测试帖" in plugin._sent_messages[0]["text"]
+    assert plugin.get_data("state")["sources"]["fengchao_pt"]["seen_entry_ids"] == ["https://fengchao.chat/posts/11319"]

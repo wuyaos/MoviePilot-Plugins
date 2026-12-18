@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+from datetime import datetime, timezone
 from typing import Any
 
 from apscheduler.triggers.cron import CronTrigger
@@ -13,6 +14,8 @@ from app.sdk.plugin import _PluginBase
 
 from .core.config import PluginConfig
 from .core.engine import DigestEngine
+from .core.models import ForumEntry
+from .core.notifier import build_digest_text
 from .core.source_instances import validate_source_config
 from .core.source_registry import SOURCE_BY_ID
 from .ui.form import build_form
@@ -23,7 +26,7 @@ class PTNewsWatch(_PluginBase):
     plugin_name = "PT 资讯动态监控"
     plugin_desc = "汇总 PT 论坛主题、RSS 与 Atom 新消息"
     plugin_icon = "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/signin.png"
-    plugin_version = "1.1.1"
+    plugin_version = "1.1.2"
     plugin_author = "wuyaos"
     author_url = "https://github.com/wuyaos"
     plugin_config_prefix = "ptnewswatch_"
@@ -96,6 +99,13 @@ class PTNewsWatch(_PluginBase):
                 "auth": "bear",
                 "summary": "获取 PTNewsWatch 状态",
             },
+            {
+                "path": "/test-notify",
+                "endpoint": self.api_test_notify,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "发送一条测试通知预览（不改动水位）",
+            },
         ]
 
     @staticmethod
@@ -131,6 +141,39 @@ class PTNewsWatch(_PluginBase):
             "last_run": state.get("last_run") or {},
             "recent_count": len(state.get("recent_entries") or []),
         })
+
+    def api_test_notify(self) -> dict[str, Any]:
+        state = self.get_data("state") or {}
+        recent = sorted(
+            [item for item in (state.get("recent_entries") or []) if isinstance(item, dict)],
+            key=lambda item: item.get("published_at", ""),
+        )
+        if recent:
+            latest = recent[-1]
+            try:
+                published = datetime.fromisoformat(
+                    str(latest.get("published_at") or "").replace("Z", "+00:00")
+                )
+                if published.tzinfo is None:
+                    published = published.replace(tzinfo=timezone.utc)
+            except ValueError:
+                published = datetime.now(timezone.utc)
+            entry = ForumEntry(
+                source_id=str(latest.get("source_id") or ""),
+                entry_id=str(latest.get("entry_id") or ""),
+                title=str(latest.get("title") or "无标题"),
+                author=str(latest.get("author") or ""),
+                content=str(latest.get("content") or ""),
+                link=str(latest.get("link") or ""),
+                published_at=published,
+                source_title=str(latest.get("source_title") or ""),
+                base_source_id=str(latest.get("base_source_id") or ""),
+            )
+            text = build_digest_text([entry], timezone_name=settings.TZ)
+        else:
+            text = f"PTNewsWatch v{self.plugin_version} 测试推送：通知通道正常。"
+        self._notify("PT 论坛资讯动态（测试推送）", text)
+        return self._response(message="测试推送已发送", data={"preview_used": bool(recent)})
 
     def get_service(self) -> list[dict]:
         if not self.config.enabled or not self.config.cron or self._config_error:
