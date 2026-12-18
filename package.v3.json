@@ -346,5 +346,18 @@
             "v1.1.0": "新增观察模式（只记录不执行写操作）、媒体服务器 webhook 事件登记（删除类事件显式留痕不联动）、封面工坊与 CoverGen 互斥门控、诊断页重叠插件与 webhook 展示。",
             "v1.0.0": "初始版本：复用宿主媒体服务器配置，提供刷新编排（整理入库触发、防抖合并、待刷新队列）、媒体库体检（缺集/重复/空目录/孤立旁车/缺封面/失效路径，只读）、封面工坊（三种风格渲染、预览与回传服务器）、服务端能力识别（Emby/Jellyfin 插件探测与关键词匹配）与运行诊断。"
         }
+    },
+    "PTNewsWatch": {
+        "name": "PT 资讯动态监控",
+        "description": "汇总 PT 论坛主题、RSS 与 Atom 新消息，仅推送未见动态。",
+        "labels": "PT,论坛,RSS,Atom,资讯",
+        "version": "1.0.0",
+        "icon": "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/signin.png",
+        "author": "wuyaos",
+        "level": 2,
+        "system_version": ">=3.0.0",
+        "history": {
+            "v1.0.0": "自 V2 v0.2.0 迁移为 V3 专用插件：适配 app.sdk 宿主接口、V3 CookieCloud 原生自解密与 dict envelope API，沿用宿主 Vuetify 渲染；修复 TJUPT 论坛迁移新版 SPA（/v2/forum/）导致的「论坛最后一页未解析到帖子」读取失败，接入 /api/v2/forum JSON API 与 BBCode 文本规范化，兼容旧 forums.php 重定向与新 /v2/forum/t|p 地址且保留历史已见水位。"
+        }
     }
 }
