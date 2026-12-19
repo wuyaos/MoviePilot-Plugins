@@ -203,3 +203,61 @@ def test_redirect_without_location_header_fails_immediately(monkeypatch):
     assert "缺少 Location" in result.error
     assert len(calls) == 1
     assert closed == [True]
+
+def test_get_same_origin_retries_transient_dns_and_timeout_errors(monkeypatch):
+    import requests
+    from ptnewswatch.core.fetchers.common import get_same_origin
+
+    sleeps: list[float] = []
+    attempts = 0
+
+    def fake_get(url, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise requests.exceptions.ConnectionError("Failed to resolve 'invites.fun'")
+        if attempts == 2:
+            raise requests.exceptions.ReadTimeout("timed out")
+        return FakeResponse(url=url, status_code=200, text="ok")
+
+    monkeypatch.setattr("ptnewswatch.core.fetchers.common.requests.get", fake_get)
+    monkeypatch.setattr("ptnewswatch.core.fetchers.common.time.sleep", lambda s: sleeps.append(s))
+
+    resp = get_same_origin(
+        "https://invites.fun/atom/t/PT_FY",
+        origin_url="https://invites.fun/atom/t/PT_FY",
+        headers={},
+        proxies=None,
+        timeout=15,
+        context="来源",
+    )
+    assert resp.status_code == 200
+    assert attempts == 3
+    assert sleeps == [2.0, 4.0]
+
+
+def test_get_same_origin_exhausts_retries_and_reraises(monkeypatch):
+    import pytest
+    import requests
+    from ptnewswatch.core.fetchers.common import get_same_origin
+
+    attempts = 0
+
+    def fake_get(url, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        raise requests.exceptions.ConnectionError("NameResolutionError")
+
+    monkeypatch.setattr("ptnewswatch.core.fetchers.common.requests.get", fake_get)
+    monkeypatch.setattr("ptnewswatch.core.fetchers.common.time.sleep", lambda s: None)
+
+    with pytest.raises(requests.exceptions.ConnectionError, match="NameResolutionError"):
+        get_same_origin(
+            "https://invites.fun/atom/t/PT_FY",
+            origin_url="https://invites.fun/atom/t/PT_FY",
+            headers={},
+            proxies=None,
+            timeout=15,
+            context="来源",
+        )
+    assert attempts == 3

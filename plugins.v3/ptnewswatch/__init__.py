@@ -26,7 +26,7 @@ class PTNewsWatch(_PluginBase):
     plugin_name = "PT 资讯动态监控"
     plugin_desc = "汇总 PT 论坛主题、RSS 与 Atom 新消息"
     plugin_icon = "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/signin.png"
-    plugin_version = "1.1.2"
+    plugin_version = "1.1.3"
     plugin_author = "wuyaos"
     author_url = "https://github.com/wuyaos"
     plugin_config_prefix = "ptnewswatch_"

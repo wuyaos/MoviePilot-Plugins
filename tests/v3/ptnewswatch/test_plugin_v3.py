@@ -5,7 +5,7 @@ def test_v3_plugin_contract_and_render_mode():
     plugin = PTNewsWatch()
     assert getattr(plugin, "_super_inited", False) is True
     assert plugin.plugin_id == "PTNewsWatch"
-    assert plugin.plugin_version == "1.1.2"
+    assert plugin.plugin_version == "1.1.3"
     assert plugin.plugin_icon.startswith("https://")
     assert plugin.get_render_mode() == ("vuetify", None)
 
