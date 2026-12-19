@@ -61,7 +61,7 @@ class ActionResult:
     target: str
     success: bool
     double: bool = False
-    profit: int = 0
+    profit: float = 0
     message: str = ""
     skipped: bool = False
     reason: str = ""
@@ -76,18 +76,18 @@ class ActionResult:
     # 执行时刻的时间戳(浮点秒)，前端直接解析展示
     time: float = field(default_factory=time.time)
     # 操作后的账户余额(魔力/金币)，保证执行记录「魔力」列有值
-    balance_after: Optional[int] = None
+    balance_after: Optional[float] = None
 
 
 @dataclass
 class SiteRunReport:
     site_id: str
     site_name: str
-    market_prices: Dict[str, int] = field(default_factory=dict)
+    market_prices: Dict[str, float] = field(default_factory=dict)
     crop_status: Dict[str, Dict] = field(default_factory=dict)
     warehouse: List[Dict] = field(default_factory=list)
     actions: List[ActionResult] = field(default_factory=list)
-    total_profit: int = 0
+    total_profit: float = 0
     trades_count: int = 0
     status: str = "completed"
     message: str = ""
@@ -99,7 +99,7 @@ class RunReport:
     started_at: float
     finished_at: float
     site_reports: List[SiteRunReport] = field(default_factory=list)
-    total_profit: int = 0
+    total_profit: float = 0
     total_trades: int = 0
     status: str = "completed"
     message: str = ""

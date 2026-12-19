@@ -56,6 +56,8 @@ class FarmHttpClient:
         cookies: dict,
         allow_redirects: bool = True,
         retryable: bool = True,
+        headers: Optional[Dict[str, str]] = None,
+        check_403_as_auth: bool = True,
     ) -> requests.Response:
         return self._request(
             "GET",
@@ -63,6 +65,8 @@ class FarmHttpClient:
             cookies=cookies,
             allow_redirects=allow_redirects,
             retryable=retryable,
+            headers=headers,
+            check_403_as_auth=check_403_as_auth,
         )
 
     def post(
@@ -73,6 +77,8 @@ class FarmHttpClient:
         json: Any = None,
         allow_redirects: bool = True,
         retryable: bool = False,
+        headers: Optional[Dict[str, str]] = None,
+        check_403_as_auth: bool = True,
     ) -> requests.Response:
         return self._request(
             "POST",
@@ -82,6 +88,8 @@ class FarmHttpClient:
             json=json,
             allow_redirects=allow_redirects,
             retryable=retryable,
+            headers=headers,
+            check_403_as_auth=check_403_as_auth,
         )
 
     def _rate_limit(self) -> None:
@@ -95,6 +103,7 @@ class FarmHttpClient:
         url: str,
         cookies: Dict[str, str],
         retryable: bool = True,
+        check_403_as_auth: bool = True,
         **kwargs: Any,
     ) -> requests.Response:
         last_error: Optional[BaseException] = None
@@ -113,7 +122,7 @@ class FarmHttpClient:
                     except (requests.Timeout, requests.ConnectionError) as direct_error:
                         last_error = direct_error
                     else:
-                        self._check_auth(response, url)
+                        self._check_auth(response, url, check_403_as_auth=check_403_as_auth)
                         if response.status_code < 500:
                             return response
                         last_error = requests.HTTPError(
@@ -123,7 +132,7 @@ class FarmHttpClient:
                     self._log_retry(url, attempt + 1, last_error)
                     time.sleep(min(self.retry_interval * (2 ** attempt), 30.0))
                 continue
-            self._check_auth(response, url)
+            self._check_auth(response, url, check_403_as_auth=check_403_as_auth)
             if response.status_code < 500:
                 return response
             last_error = requests.HTTPError(
@@ -170,8 +179,13 @@ class FarmHttpClient:
             self._last_request_at = time.monotonic()
 
     @staticmethod
-    def _check_auth(response: requests.Response, url: str) -> requests.Response:
-        if response.status_code in (401, 403):
+    def _check_auth(
+        response: requests.Response,
+        url: str,
+        check_403_as_auth: bool = True,
+    ) -> requests.Response:
+        statuses = (401, 403) if check_403_as_auth else (401,)
+        if response.status_code in statuses:
             logger.error(
                 f"[FarmAuto] HTTP {url} 认证失败（{response.status_code}）"
             )

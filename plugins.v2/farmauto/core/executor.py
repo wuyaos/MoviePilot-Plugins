@@ -15,6 +15,7 @@ class FarmExecutor:
     ACTION_NAMES = {
         "harvest_all": "一键收获",
         "harvest": "收获",
+        "buy_seed": "买种",
         "plant": "种植",
         "sell": "出售",
         "steal": "偷菜",
@@ -69,13 +70,24 @@ class FarmExecutor:
                 cookies[key.strip()] = value.strip()
         return cookies
 
-    def run_site(self, cookie: str, site_config, policy: dict, siqi_options: dict = None) -> SiteRunReport:
+    def run_site(
+        self,
+        cookie: str,
+        site_config,
+        policy: dict,
+        siqi_options: dict = None,
+        skit_options: dict = None,
+    ) -> SiteRunReport:
         policy = {**DEFAULT_POLICY, **(policy or {})}
         report = SiteRunReport(site_config.site_id, site_config.site_name)
         site_name = site_config.site_name
         dry_run = bool(policy.get("dry_run", False))
         self._log("info", f"{site_name} 开始执行（dry_run={dry_run}）")
         cookies = self._cookie_dict(cookie)
+        if site_config.site_id == "skit" or site_config.supports("api_json"):
+            return self._run_skit_api(
+                report, cookies, site_config, policy, skit_options or {}
+            )
         if not cookies:
             report.status = "failed"
             report.message = "未提供有效 Cookie"
@@ -1079,3 +1091,424 @@ class FarmExecutor:
                 f"异常：{self._error_context(error, action_url)}",
             )
             return ActionResult(operation, target, False, message=str(error)), farm_html
+
+    def _skit_api_request(
+        self,
+        method: str,
+        url: str,
+        cookies: Dict[str, str],
+        headers: Dict[str, str],
+        site_config,
+        payload: Optional[dict] = None,
+        retryable: bool = False,
+    ) -> tuple:
+        """发送 StageAbove API 请求，返回 (status_code, data, error_message)。"""
+        if method == "GET":
+            response = self.http_client.get(
+                url,
+                cookies,
+                retryable=retryable,
+                headers=headers,
+                check_403_as_auth=False,
+            )
+        else:
+            response = self.http_client.post(
+                url,
+                cookies,
+                json=payload,
+                retryable=retryable,
+                headers=headers,
+                check_403_as_auth=False,
+            )
+
+        status = int(getattr(response, "status_code", 0) or 0)
+        if status == 403:
+            return status, None, "农场未开放"
+        try:
+            body = response.json()
+        except Exception:
+            text = (getattr(response, "text", "") or "").strip()[:300]
+            if status >= 400:
+                return status, None, text or f"HTTP {status}"
+            return status, None, f"非 JSON 响应：{text}"
+
+        if status == 401 or (isinstance(body, dict) and body.get("code") == 401):
+            message = body.get("message") if isinstance(body, dict) else "HTTP 401"
+            raise AuthError(str(message or "API Token 或会话已失效"), response=response)
+
+        try:
+            data = site_config.parse_api_response(body)
+        except ValueError as error:
+            return status, None, str(error)
+
+        if status >= 400:
+            message = body.get("message") if isinstance(body, dict) else f"HTTP {status}"
+            return status, None, str(message)
+        return status, data, ""
+
+    def _resolve_skit_bearer(
+        self,
+        cookies: Dict[str, str],
+        site_config,
+        policy: dict,
+        skit_options: dict,
+    ) -> str:
+        """优先使用长期 API Token，未配置时回退 Cookie 换取 /session/token。"""
+        api_token = str(
+            skit_options.get("api_token") or policy.get("api_token") or ""
+        ).strip()
+        if api_token:
+            return api_token
+        if not cookies:
+            return ""
+        status, data, error_msg = self._skit_api_request(
+            "GET",
+            site_config.get_session_token_url(),
+            cookies,
+            {"Accept": "application/json"},
+            site_config,
+            retryable=True,
+        )
+        if error_msg:
+            raise AuthError(f"换取会话 Token 失败：{error_msg}")
+        token = str((data or {}).get("token") or "").strip() if isinstance(data, dict) else ""
+        if not token:
+            raise AuthError(f"换取会话 Token 返回为空（status={status}）")
+        return token
+
+    def _run_skit_api(
+        self,
+        report: SiteRunReport,
+        cookies: Dict[str, str],
+        site_config,
+        policy: dict,
+        skit_options: dict,
+    ) -> SiteRunReport:
+        """拾刻 StageAbove JSON API 分阶段状态机：收获 → 出售 → 用库存种子 → 买种 → 种植。"""
+        site_name = site_config.site_name
+        dry_run = bool(policy.get("dry_run", False))
+        interval = max(0.0, float(policy["request_interval"]))
+        max_grow_seconds = skit_options.get("max_grow_seconds")
+        if max_grow_seconds is None:
+            max_grow_seconds = policy.get("max_grow_seconds")
+        try:
+            max_grow_seconds = int(max_grow_seconds) if max_grow_seconds else None
+        except (TypeError, ValueError):
+            max_grow_seconds = None
+        preferred_crop_id = str(
+            skit_options.get("preferred_crop_id") or policy.get("preferred_crop_id") or ""
+        ).strip()
+
+        current_action = "认证"
+        current_url = site_config.get_api_farm_url()
+        try:
+            bearer = self._resolve_skit_bearer(cookies, site_config, policy, skit_options)
+            if not bearer:
+                report.status = "failed"
+                report.message = "未配置拾刻 API Token 或有效 Cookie"
+                self._log("error", f"{site_name} 认证 异常：{report.message}")
+                return report
+
+            headers = {
+                "Accept": "application/json",
+                "Authorization": f"Bearer {bearer}",
+            }
+
+            current_action = "拉取农场"
+            current_url = site_config.get_api_farm_url()
+            status, farm_data, err = self._skit_api_request(
+                "GET", current_url, {}, headers, site_config, retryable=True
+            )
+            if status == 403 or (isinstance(farm_data, dict) and farm_data.get("enabled") is False):
+                report.status = "skipped"
+                report.message = "农场未开放"
+                self._log("warning", f"{site_name} {report.message}，跳过")
+                return report
+            if err or not isinstance(farm_data, dict):
+                report.status = "failed"
+                report.message = err or "农场数据为空"
+                self._log("error", f"{site_name} {current_action} 异常：{report.message} (url={current_url})")
+                return report
+
+            def sync_snapshot(data: dict) -> dict:
+                snap = site_config.parse_farm_snapshot(data)
+                if snap["crops"]:
+                    site_config.crops = snap["crops"]
+                report.bonus = snap["balance"]
+                report.market_prices = snap["market_prices"]
+                report.crop_status = snap["crop_status"]
+                report.warehouse = snap["warehouse"]
+                return snap
+
+            snapshot = sync_snapshot(farm_data)
+            crops = snapshot["crops"]
+            ripe_plots = [p for p in snapshot["plots"] if p["state"] == "ripe"]
+            empty_plots = [p for p in snapshot["plots"] if p["state"] == "empty"]
+            self._log(
+                "info",
+                f"{site_name} 解析到余额 {snapshot['balance']}、Lv{snapshot['level']}、"
+                f"{len(crops)} 种作物、{len(ripe_plots)} 可收获、{len(empty_plots)} 空地、"
+                f"{len(snapshot['warehouse'])} 产物项",
+            )
+
+            def record(result: ActionResult) -> None:
+                result.balance_after = getattr(report, "bonus", None)
+                report.actions.append(result)
+                self._log_action(site_name, result)
+                if result.success and not result.skipped:
+                    report.trades_count += 1
+                    report.total_profit = round(float(report.total_profit) + float(result.profit), 2)
+
+            if dry_run:
+                if policy["auto_harvest"]:
+                    for plot in ripe_plots:
+                        record(ActionResult(
+                            "harvest", plot["crop_name"] or plot["crop_id"], True,
+                            plot_index=plot["position"], quantity=max(1, plot["yield"]),
+                            message="dry-run：计划收获",
+                        ))
+                if policy["auto_sell"]:
+                    remaining = max(0, int(policy["max_sell_per_run"]))
+                    for crop_id, qty in snapshot["produce_counts"].items():
+                        if remaining <= 0:
+                            break
+                        sell_qty = min(qty, remaining)
+                        crop = crops.get(crop_id, {})
+                        revenue = round(float(crop.get("sell_price", 0)) * sell_qty, 2)
+                        record(ActionResult(
+                            "sell", crop.get("name", crop_id), True,
+                            profit=revenue, quantity=sell_qty,
+                            message="dry-run：计划出售",
+                        ))
+                        remaining -= sell_qty
+                if policy["auto_plant"] and empty_plots:
+                    planned_empty = len(empty_plots)
+                    level = snapshot["level"]
+                    inv_seeds = [
+                        (cid, qty) for cid, qty in snapshot["seed_counts"].items()
+                        if qty > 0 and crops.get(cid, {}).get("level", 999) <= level
+                    ]
+                    inv_seeds.sort(key=lambda item: crops.get(item[0], {}).get("net_profit", 0), reverse=True)
+                    used = 0
+                    for cid, qty in inv_seeds:
+                        if used >= planned_empty:
+                            break
+                        plant_qty = min(qty, planned_empty - used)
+                        crop = crops.get(cid, {})
+                        record(ActionResult(
+                            "plant", crop.get("name", cid), True,
+                            quantity=plant_qty, message="dry-run：计划用库存种子种植",
+                        ))
+                        used += plant_qty
+                    still_empty = planned_empty - used
+                    if still_empty > 0:
+                        best = site_config.select_best_crop(
+                            farm_data,
+                            max_grow_seconds=max_grow_seconds,
+                            preferred_crop_id=preferred_crop_id,
+                            balance_override=snapshot["balance"],
+                        )
+                        if best:
+                            afford = int(float(snapshot["balance"]) // float(best["seed_cost"]))
+                            buy_qty = min(still_empty, afford, 99)
+                            if buy_qty >= 1:
+                                cost = round(float(best["seed_cost"]) * buy_qty, 2)
+                                record(ActionResult(
+                                    "buy_seed", best["name"], True,
+                                    profit=-cost, quantity=buy_qty,
+                                    message="dry-run：计划买种",
+                                ))
+                                record(ActionResult(
+                                    "plant", best["name"], True,
+                                    quantity=buy_qty, message="dry-run：计划种植",
+                                ))
+                report.status = "skipped"
+                report.message = f"dry-run：记录 {len(report.actions)} 个计划操作"
+                self._log(
+                    "info",
+                    f"{site_name} 完成：{report.trades_count} 笔交易，利润 "
+                    f"{report.total_profit} {site_config.currency}",
+                )
+                return report
+
+            # 1) 收获所有已成熟地块
+            if policy["auto_harvest"]:
+                for plot in ripe_plots:
+                    pos = plot["position"]
+                    current_action = "收获"
+                    current_url = site_config.get_harvest_plot_url()
+                    _, res_data, err = self._skit_api_request(
+                        "POST", current_url, {}, headers, site_config,
+                        payload={"position": pos}, retryable=False,
+                    )
+                    if err or not isinstance(res_data, dict):
+                        self._log("warning", f"{site_name} 收获坑位 {pos} 失败：{err} (url={current_url})")
+                        record(ActionResult(
+                            "harvest", plot["crop_name"] or plot["crop_id"], False,
+                            plot_index=pos, message=err or "收获失败",
+                        ))
+                        continue
+                    if isinstance(res_data.get("farm"), dict):
+                        farm_data = res_data["farm"]
+                        snapshot = sync_snapshot(farm_data)
+                        crops = snapshot["crops"]
+                    r_info = res_data.get("result") or {}
+                    crop_id = str(r_info.get("crop_id") or plot["crop_id"] or "")
+                    crop_name = crops.get(crop_id, {}).get("name") or plot["crop_name"] or crop_id
+                    qty = int(r_info.get("quantity") or plot["yield"] or 1)
+                    exp = int(r_info.get("exp") or 0)
+                    msg = f"收获 {qty} 个" + (f"，经验 +{exp}" if exp else "")
+                    record(ActionResult(
+                        "harvest", crop_name, True,
+                        profit=0, value=qty, value_unit="个",
+                        plot_index=pos, quantity=qty, message=msg,
+                    ))
+                    time.sleep(interval)
+
+            # 2) 出售背包所有产物（受 max_sell_per_run 限制）
+            if policy["auto_sell"]:
+                remaining_sales = max(0, int(policy["max_sell_per_run"]))
+                for crop_id, qty in list(snapshot["produce_counts"].items()):
+                    if remaining_sales <= 0 or qty <= 0:
+                        break
+                    sell_qty = min(qty, remaining_sales)
+                    crop = crops.get(crop_id, {})
+                    crop_name = crop.get("name", crop_id)
+                    current_action = "出售"
+                    current_url = site_config.get_sell_produce_url()
+                    _, res_data, err = self._skit_api_request(
+                        "POST", current_url, {}, headers, site_config,
+                        payload={"crop_id": crop_id, "quantity": sell_qty}, retryable=False,
+                    )
+                    if err or not isinstance(res_data, dict):
+                        self._log("warning", f"{site_name} 出售 {crop_name} 失败：{err} (url={current_url})")
+                        record(ActionResult(
+                            "sell", crop_name, False, quantity=sell_qty, message=err or "出售失败",
+                        ))
+                        continue
+                    if isinstance(res_data.get("farm"), dict):
+                        farm_data = res_data["farm"]
+                        snapshot = sync_snapshot(farm_data)
+                        crops = snapshot["crops"]
+                    r_info = res_data.get("result") or {}
+                    actual_qty = int(r_info.get("quantity") or sell_qty)
+                    revenue = round(float(r_info.get("revenue") or float(crop.get("sell_price", 0)) * actual_qty), 2)
+                    record(ActionResult(
+                        "sell", crop_name, True,
+                        profit=revenue, quantity=actual_qty,
+                        message=f"出售成功 收入 {revenue}",
+                    ))
+                    remaining_sales -= actual_qty
+                    time.sleep(interval)
+
+            # 3) 种植：优先消耗背包已有种子，再按周期/等级/余额差额购买并种满空地
+            if policy["auto_plant"]:
+                empty_plots = [p for p in snapshot["plots"] if p["state"] == "empty"]
+                level = snapshot["level"]
+                seed_queue: List[str] = []
+                inv_seeds = [
+                    (cid, qty) for cid, qty in snapshot["seed_counts"].items()
+                    if qty > 0 and crops.get(cid, {}).get("level", 999) <= level
+                ]
+                inv_seeds.sort(key=lambda item: crops.get(item[0], {}).get("net_profit", 0), reverse=True)
+                for cid, qty in inv_seeds:
+                    seed_queue.extend([cid] * qty)
+
+                still_empty = len(empty_plots) - len(seed_queue)
+                if still_empty > 0:
+                    best = site_config.select_best_crop(
+                        farm_data,
+                        max_grow_seconds=max_grow_seconds,
+                        preferred_crop_id=preferred_crop_id,
+                        balance_override=snapshot["balance"],
+                    )
+                    if best:
+                        seed_cost = float(best["seed_cost"])
+                        max_afford = int(float(snapshot["balance"]) // seed_cost) if seed_cost > 0 else still_empty
+                        buy_qty = min(still_empty, max_afford, 99)
+                        if buy_qty >= 1:
+                            current_action = "买种"
+                            current_url = site_config.get_buy_seed_url()
+                            _, res_data, err = self._skit_api_request(
+                                "POST", current_url, {}, headers, site_config,
+                                payload={"crop_id": best["id"], "quantity": buy_qty},
+                                retryable=False,
+                            )
+                            if err or not isinstance(res_data, dict):
+                                self._log("warning", f"{site_name} 买种 {best['name']} 失败：{err} (url={current_url})")
+                                record(ActionResult(
+                                    "buy_seed", best["name"], False,
+                                    quantity=buy_qty, message=err or "买种失败",
+                                ))
+                            else:
+                                if isinstance(res_data.get("farm"), dict):
+                                    farm_data = res_data["farm"]
+                                    snapshot = sync_snapshot(farm_data)
+                                    crops = snapshot["crops"]
+                                r_info = res_data.get("result") or {}
+                                actual_qty = int(r_info.get("quantity") or buy_qty)
+                                cost = round(float(r_info.get("cost") or seed_cost * actual_qty), 2)
+                                record(ActionResult(
+                                    "buy_seed", best["name"], True,
+                                    profit=-cost, quantity=actual_qty,
+                                    message=f"购买种子成功 成本 {cost}",
+                                ))
+                                seed_queue.extend([best["id"]] * actual_qty)
+                                time.sleep(interval)
+
+                for plot, crop_id in zip(empty_plots, seed_queue):
+                    pos = plot["position"]
+                    crop_name = crops.get(crop_id, {}).get("name", crop_id)
+                    current_action = "种植"
+                    current_url = site_config.get_plant_plot_url()
+                    _, res_data, err = self._skit_api_request(
+                        "POST", current_url, {}, headers, site_config,
+                        payload={"position": pos, "crop_id": crop_id}, retryable=False,
+                    )
+                    if err or not isinstance(res_data, dict):
+                        self._log("warning", f"{site_name} 种植 {crop_name} 坑位 {pos} 失败：{err} (url={current_url})")
+                        record(ActionResult(
+                            "plant", crop_name, False, plot_index=pos, message=err or "种植失败",
+                        ))
+                        continue
+                    if isinstance(res_data.get("farm"), dict):
+                        farm_data = res_data["farm"]
+                        snapshot = sync_snapshot(farm_data)
+                        crops = snapshot["crops"]
+                    record(ActionResult(
+                        "plant", crop_name, True,
+                        profit=0, plot_index=pos, quantity=1,
+                        message=f"种植成功（坑位 {pos}）",
+                    ))
+                    time.sleep(interval)
+
+            failures = sum(
+                not action.success and not getattr(action, "skipped", False)
+                for action in report.actions
+            )
+            report.status = "partial" if failures else "completed"
+            report.message = (
+                f"完成 {report.trades_count} 个操作"
+                if report.actions
+                else "无可执行操作"
+            )
+            self._log(
+                "info",
+                f"{site_name} 完成：{report.trades_count} 笔交易，利润 "
+                f"{report.total_profit} {site_config.currency}",
+            )
+        except AuthError as error:
+            report.status = "failed"
+            report.message = f"认证失败：{error}"
+            self._log(
+                "error",
+                f"{site_name} {current_action} 异常：{self._error_context(error, current_url)}",
+            )
+        except Exception as error:
+            report.status = "failed"
+            report.message = str(error)
+            self._log(
+                "error",
+                f"{site_name} {current_action} 异常：{self._error_context(error, current_url)}",
+            )
+        return report

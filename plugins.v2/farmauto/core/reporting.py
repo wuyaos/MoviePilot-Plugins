@@ -21,6 +21,7 @@ _STATUS_EMOJIS = {
 
 _ACTION_CATEGORIES = (
     ({"harvest", "harvest_all"}, "🌾", "收获"),
+    ({"buy_seed"}, "🛒", "买种"),
     ({"plant"}, "🌱", "种植"),
     ({"breed"}, "🐣", "养殖"),
     ({"sell"}, "💰", "出售"),
@@ -31,8 +32,18 @@ _ACTION_CATEGORIES = (
 )
 
 
-def _signed(value: int) -> str:
-    return f"{'+' if value >= 0 else ''}{value}"
+def _format_num(value: float, comma: bool = False) -> str:
+    rounded = round(float(value or 0), 2)
+    if rounded.is_integer():
+        return f"{int(rounded):,}" if comma else str(int(rounded))
+    text = f"{rounded:,.2f}" if comma else f"{rounded:.2f}"
+    return text.rstrip("0").rstrip(".")
+
+
+def _signed(value: float) -> str:
+    rounded = round(float(value or 0), 2)
+    sign = "+" if rounded >= 0 else ""
+    return f"{sign}{_format_num(rounded)}"
 
 
 def _format_site_detail(site_report: SiteRunReport) -> str:
@@ -101,7 +112,7 @@ def _format_site_detail(site_report: SiteRunReport) -> str:
                     raw_targets.append(target)
                     continue
                 quantity = max(1, int(action.quantity or 1))
-                target_quantity = quantity if action.action in {"harvest", "plant", "breed", "sell"} else 1
+                target_quantity = quantity if action.action in {"harvest", "buy_seed", "plant", "breed", "sell"} else 1
                 target_counts[target] = target_counts.get(target, 0) + target_quantity
             targets = raw_targets + [f"{name}×{count}" for name, count in list(target_counts.items())[:5]]
             detail = f"（{'、'.join(targets)}）" if targets else ""
@@ -124,7 +135,7 @@ def _format_site_detail(site_report: SiteRunReport) -> str:
             harvest_value = sum(int(action.value or 0) for action in harvest_value_actions)
             value_text = f"收获值 {_signed(harvest_value)}"
         else:
-            group_profit = sum(int(action.profit or 0) for action in successful_actions)
+            group_profit = sum(float(action.profit or 0) for action in successful_actions)
             value_text = f"魔力 {_signed(group_profit)}"
         lines.append(f"  {icon} {label}：{' '.join(parts)} {value_text}")
     return "\n".join(lines) if len(lines) > 1 else ""
@@ -182,7 +193,7 @@ def _stat_card(icon: str, label: str, value: str, color: str) -> dict:
 def build_stat_cards(report: RunReport) -> List[dict]:
     return [
         _stat_card("🌐", "站点", str(len(report.site_reports)), "info"),
-        _stat_card("💰", "本次利润", f"{report.total_profit:,}", "success"),
+        _stat_card("💰", "本次利润", _format_num(report.total_profit, comma=True), "success"),
         _stat_card("🔄", "成功操作", str(report.total_trades), "warning"),
         _stat_card("📋", "运行状态", report.status, "primary"),
     ]
@@ -201,7 +212,7 @@ def build_history_rows(history: list) -> List[dict]:
                 {"component": "td", "text": str(raw_time)},
                 {"component": "td", "text": str(record.get("site", record.get("site_name", "-")))},
                 {"component": "td", "text": str(record.get("action", record.get("message", "-")))},
-                {"component": "td", "text": f"{int(record.get('profit', 0)):,}"},
+                {"component": "td", "text": _format_num(record.get("profit", 0), comma=True)},
                 {"component": "td", "text": str(status)},
             ],
         })

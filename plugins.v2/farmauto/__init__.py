@@ -33,7 +33,7 @@ class FarmAuto(_PluginBase):
     plugin_name = "农场自动化Pro"
     plugin_desc = "多站点农场自动收获、补种与出售"
     plugin_icon = "https://raw.githubusercontent.com/wuyaos/MoviePilot-Plugins/main/icons/farm.png"
-    plugin_version = "3.2.19"
+    plugin_version = "3.3.0"
     plugin_author = "wuyaos"
     author_url = "https://github.com/wuyaos"
     plugin_config_prefix = "farmauto_"
@@ -69,6 +69,7 @@ class FarmAuto(_PluginBase):
             "auto_buy_slot": False,
             "captcha_ocr": True,
         }
+        self._skit_api_token = ""
         self._site_overrides: Dict[str, Dict[str, Any]] = {}
         self._trend_store = PriceTrendStore()
         self._stats = self._empty_stats()
@@ -149,6 +150,7 @@ class FarmAuto(_PluginBase):
             "captcha_ocr": bool(config.get("siqi_captcha_ocr", True)),
             "default_seed_id": self._to_int(config.get("siqi_default_seed_id"), 1),
         }
+        self._skit_api_token = str(config.get("skit_api_token") or "").strip()
         try:
             overrides = json.loads(config.get("site_overrides") or "{}")
             if not isinstance(overrides, dict):
@@ -447,8 +449,15 @@ class FarmAuto(_PluginBase):
                 executor = shared_executor or FarmExecutor(
                     self._build_http_client(policy), logger, self._trend_store
                 )
-                cookie = self._get_site_cookie(site_config)
-                site_report = executor.run_site(cookie, site_config, policy, self._siqi_options)
+                skit_options = self._build_skit_options(policy) if site_id == "skit" else None
+                cookie = "" if (skit_options and skit_options.get("api_token")) else self._get_site_cookie(site_config)
+                site_report = executor.run_site(
+                    cookie,
+                    site_config,
+                    policy,
+                    self._siqi_options,
+                    skit_options=skit_options,
+                )
                 self._run_siqi_extras(executor, site_config, cookie, policy, site_report)
                 site_reports.append(site_report)
                 self._market_prices[site_id] = dict(site_report.market_prices)
@@ -1658,3 +1667,29 @@ class FarmAuto(_PluginBase):
             logger.info("[FarmAuto] 服务停止时任务仍在运行，等待任务自行释放运行锁")
         else:
             logger.info("[FarmAuto] 服务停止，当前无运行中任务")
+
+    def _estimate_schedule_seconds(self) -> int:
+        if self._cron_mode == "interval":
+            return max(60, int(self._interval_minutes) * 60)
+        parts = str(self._cron or "").split()
+        if len(parts) == 5:
+            minute, hour = parts[0], parts[1]
+            if hour.startswith("*/") and hour[2:].isdigit():
+                return max(3600, int(hour[2:]) * 3600)
+            if minute.startswith("*/") and minute[2:].isdigit() and hour == "*":
+                return max(60, int(minute[2:]) * 60)
+            if hour == "*" and minute.isdigit():
+                return 3600
+        return 4 * 3600
+
+    def _build_skit_options(self, policy: dict) -> Dict[str, Any]:
+        override_token = str(policy.get("api_token") or "").strip()
+        api_token = self._skit_api_token or override_token
+        max_grow = policy.get("max_grow_seconds")
+        if max_grow is None:
+            max_grow = self._estimate_schedule_seconds()
+        return {
+            "api_token": api_token,
+            "max_grow_seconds": max_grow,
+            "preferred_crop_id": str(policy.get("preferred_crop_id") or "").strip(),
+        }
