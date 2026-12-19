@@ -338,6 +338,18 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
                                         cancel=runner.stop, read_only=read_only)
                 result.metadata['transport'] = 'api'
                 return finish(result)
+        if site.id == "ptskit":
+            # StageAbove 双通道：配置 ptskit_apikey 时走 Bearer API Token + 长效 stageabove_device；
+            # 未配置回退 Cookie 换取 /session/token JWT。
+            apikey = str((config or {}).get('ptskit_apikey') or info.get('ptskit_apikey') or '').strip()
+            if apikey:
+                from ..integrations.ptskit import run_ptskit_api
+                result = run_ptskit_api(site, info, config=config or {},
+                                        cancel=runner.stop, read_only=read_only,
+                                        get_data=get_data, custom_cookie=custom_cookie,
+                                        proxy=bool(flags.get('proxy')))
+                result.metadata['transport'] = 'api'
+                return finish(result)
         attempted_cookie_sources = []
         result = SignResult(SignStatus.AUTH_FAILED, '缺少可用 Cookie')
         if flags['cloudsign_selected'] and not read_only:
@@ -370,7 +382,10 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
                     ctx.http.session = session
                 ctx.http = native_cloak_client(site, ctx.http, info, config or {})
                 ctx.get_data, ctx.save_data = get_data, save_data
-                if read_only:
+                if read_only and site.id == "ptskit":
+                    from ..integrations.ptskit import run_ptskit_cookie
+                    result = run_ptskit_cookie(site, ctx, read_only=True)
+                elif read_only:
                     try:
                         page = ctx.http.get(urljoin(site.url, site.attendance_path))
                     except Exception:
@@ -601,6 +616,19 @@ def run_native_login(runner, site, info, *, custom_cookie='', trigger='manual', 
                 result = verify_hdarea_login(site, info, config=config or {})
                 result.metadata['transport'] = 'api'
                 return finish(result)
+        if site.id == "ptskit":
+            # StageAbove API Token 探活：检查 /api/auth/me 并提示 stageabove_device 就绪情况。
+            apikey = str((config or {}).get('ptskit_apikey') or info.get('ptskit_apikey') or '').strip()
+            if apikey:
+                from ..integrations.ptskit import verify_ptskit_login
+                site_proxy = (config or {}).get('site_proxy') if isinstance((config or {}).get('site_proxy'), dict) else {}
+                use_proxy = bool(site_proxy[site.id]) if site.id in site_proxy else bool(info.get('proxy'))
+                result = verify_ptskit_login(site, info, config=config or {},
+                                             get_data=getattr(runner, 'get_data', None),
+                                             custom_cookie=custom_cookie,
+                                             proxy=use_proxy)
+                result.metadata['transport'] = 'api'
+                return finish(result)
         if site.credential.kind in ('api_key', 'password'):
             from ..integrations.login import CredentialLoginProtocol
             return finish(CredentialLoginProtocol(credential_check).login(info))
@@ -638,6 +666,9 @@ def run_native_login(runner, site, info, *, custom_cookie='', trigger='manual', 
                     if site.id == 'yzyy':
                         from ..integrations import yzyy
                         result = yzyy.login(client, {})
+                    elif site.id == 'ptskit':
+                        from ..integrations.ptskit import verify_ptskit_cookie_login
+                        result = verify_ptskit_cookie_login(site, client)
                     else:
                         result = read_login_twice(lambda: client.get(urljoin(url, '/')), site, site.credential)
                     persist_cookie_result(result, client, site.id, credential.source, get_data, save_data)

@@ -382,13 +382,6 @@
     "attendance_path": "/attendance.php"
   },
   {
-    "id": "ptskit",
-    "protocol": "nexus",
-    "name": "PTS",
-    "url": "https://www.ptskit.org/",
-    "attendance_path": "/attendance.php"
-  },
-  {
     "id": "sbpt",
     "protocol": "nexus",
     "name": "SBPT",
