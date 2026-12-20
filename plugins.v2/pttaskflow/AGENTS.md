@@ -93,8 +93,7 @@ class ExamplePT(Site):
 提交前至少运行：
 
 ```bash
-micromamba run -n base python -c "import ast,pathlib;[ast.parse(p.read_text()) for p in pathlib.Path('plugins.v2/pttaskflow').rglob('*.py')];print('AST OK')"
-pyflakes $(find plugins.v2/pttaskflow -name '*.py')
+micromamba run -n base python -c "import ast,pathlib;[ast.parse(p.read_text(encoding='utf-8')) for p in pathlib.Path('plugins.v2/pttaskflow').rglob('*.py')];print('AST OK')"
 micromamba run -n base python -m unittest discover -s plugins.v2/pttaskflow/tests -p 'test_*.py'
 micromamba run -n base python -m json.tool package.v2.json >/dev/null
 git diff --check

@@ -5,7 +5,7 @@
 # Native declarations and evidence audit
 
 ## 边界
-- 历史校准表中的旧 `sites/` 路径均指已删除的 V2 副本；B1 声明一律 `native=True, verified=False`；下表保留各历史批次的 hook/verified 状态，不代表当前生产授权；当前默认门控及显式 unlock_all_sites 例外见插件主 AGENTS.md。
+- 历史校准表中的旧 `sites/` 路径均指已删除的 V2 副本；B1 声明一律 `native=True, verified=False`；下表保留各历史批次的 hook/verified 状态，不代表当前生产授权（原默认门控与 `unlock_all_sites` 例外已移除，当前生效执行契约见插件主 AGENTS.md）。
 - 凭证与证据来源是两个维度：凭证术语为 cookie/password/api_key，证据来源为 page_message/response_json。OpenCD 使用 cookie + response_json；蜂巢对照为 api_key + response_json，不在本插件添加论坛站。旧凭证枚举 api 的统一改名不在本批范围；集成账密站为 rousi/sunnypt（kind=password，PeerGo 会话失效时账密刷新，SunnyPT JWT 为登录产物；执行分支由 integrations 实现并复用站点锁），mteam 保留 api_key 元数据，独立支持 CloakBrowser 真实登录保活。
 - `RecordSpec.source=page_message` 只匹配唯一消息元素；`response_json` 按 `response_field` 取顶层标量并以类型和值精确匹配 `status_map`，不把任意非空值当成功。
 - `pre_read_spec` 用于安全页面前读及只读核验；`signed_marker` 同时用于安全新页回读；页面 JSON 不冒充动作回执。response_json 声明不继承通用 POST；六站真实动作、回执接线与无条件安全回读已在 C4 实现。
@@ -201,7 +201,7 @@ API 站优先采用新安全页已签证据，否则采用动作 JSON 的精确�
 - 四站 signed_marker 校准：hdsky 的 td 含“[已签到]”；haitang 的 span/b“今日已签到”或 faqlink“签到已得”；hdarea 的 span#sign_in_done；hdcity 的 href="sign" anchor 含“已签到”。安全前读及提交后的新页均可使用；不把动作响应当新页。
 - 52pt/chdbits/tjupt/pttime 本阶段运维决策为仅模拟登录，不执行签到；已实现 hook 不因此删除，也不宣称它们已完成生产提交验证。该选择是操作范围，不是源码强制禁签能力。
 - ptzone/vclib 当时维护中，保留待恢复后校准；不以维护页或未确认结果判定签到失败。
-- unlock_all_sites 与 signin_applicable 的当前契约统一见插件主 AGENTS.md；unlock 仅供显式校准放行，既有回读结果不等于批量真实签到授权。
+- （历史注记）当时记录的 `unlock_all_sites` 与 `signin_applicable` 门控已退役，当前生效执行契约统一见插件主 AGENTS.md；历史回读结果不等于批量真实签到授权。
 - local_cookie 候选：插件适配站无宿主 Cookie 时，可按规范化域名（小写、去 www.）从 custom_sites_data 的 cookie 取值；managed_site 优先。不得将 Cookie 写入本表或测试，cookiecloud 独立候选接线留批次3。
 
 ## 通用声明站（3.10.0）
