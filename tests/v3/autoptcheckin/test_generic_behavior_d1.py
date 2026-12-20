@@ -196,8 +196,11 @@ def test_cloak_action_readback_prefers_stashed_landing_page(monkeypatch):
 
 
 
-def test_vclib_cloak_human_verify_chain(monkeypatch):
-    site = get_native_module('vclib')
+def test_vclib_nexus_captcha_and_mua_xloli_human_verify(monkeypatch):
+    vclib = get_native_module('vclib')
+    assert getattr(vclib, 'emulate', False) is False
+    assert callable(getattr(vclib, 'solve_captcha', None))
+    site = get_native_module('mua_xloli')
     assert site.emulate is True and site.cloak_steps == ('human_verify', 'sign_button')
 
     class Page:

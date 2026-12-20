@@ -155,9 +155,9 @@ def test_manual_execution_does_not_use_onlyonce(monkeypatch):
 
 
 def test_scheduler_and_manual_history_sources():
-    p = plugin({**BASE, 'enabled_sites': ['hdsky', 'hdchina'], 'sign_sites': ['hdsky', 'hdchina']})
+    p = plugin({**BASE, 'enabled_sites': ['hdsky', 'hdwing'], 'sign_sites': ['hdsky', 'hdwing']})
     p.get_service()[0]['func']()  # 调度轮：两站 trigger=scheduler
-    # 手动单站（API 线程语义另测）：hdchina trigger=manual 覆盖其调度轮记录
+    # 手动单站（API 线程语义另测）：hdwing（含别名 hdchina）trigger=manual 覆盖其调度轮记录
     asyncio.run(p.api_signin_by_domain(domain='hdchina'))
     records = asyncio.run(p.api_history())['data']['items']
     # 每站×当日聚合一条：hdsky 保留 scheduler、hdchina 被 manual 覆盖

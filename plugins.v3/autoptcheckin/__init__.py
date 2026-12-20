@@ -14,7 +14,7 @@ from pathlib import Path
 from copy import deepcopy
 from .core.history import HistoryStore, IconCacheDB
 from .core.migration import Migration, MigrationError
-from .core.registry import get_registry, get_native_module, builtin_site_ids
+from .core.registry import get_registry, get_native_module, builtin_site_ids, SITE_ALIASES
 from .core import cloudsign
 from .core.cloudsign import CLOUD_SITES
 from .core.siteconf import resolve as resolve_site_flags
@@ -38,7 +38,7 @@ class AutoPtCheckin(_PluginBase):
     plugin_id = "AutoPtCheckin"
     plugin_name = "PT 签到中心"
     plugin_desc = "PT 站点自动签到与模拟登录"
-    plugin_version = "4.3.29"
+    plugin_version = "4.3.32"
     plugin_author = "wuyaos"
     plugin_config_prefix = "autoptcheckin_"
 
@@ -66,6 +66,8 @@ class AutoPtCheckin(_PluginBase):
         self._last_round_results = {}
         self._round_active = False
         self._round_lock = threading.Lock()
+        self._icon_inflight: set[str] = set()
+        self._icon_lock = threading.Lock()
 
     def init_plugin(self, config: dict | None = None) -> None:
         # 本地库迁移必须先于 _init_config：track.state 为空/损坏时 _init_config 会
@@ -191,14 +193,20 @@ class AutoPtCheckin(_PluginBase):
         for key in ("enabled_sites", "paused_sites", "sign_sites", "login_sites", "site_cloudsign"):
             values = config.get(key)
             if isinstance(values, list):
-                config[key] = list(dict.fromkeys(str(v) for v in values))
+                config[key] = list(dict.fromkeys(SITE_ALIASES.get(str(v), str(v)) for v in values))
         if isinstance(config.get("site_cloudsign"), list):
             # 云签仅保留已实现站点：塞入任意其他 ID 的脏项静默忽略，不保留。
             config["site_cloudsign"] = [v for v in config["site_cloudsign"] if v in CLOUD_SITES]
         for key in ("site_proxy", "site_emulate"):
             values = config.get(key)
             if isinstance(values, dict):
-                config[key] = {str(k): bool(v) for k, v in values.items()}
+                normalized = {}
+                for k, v in values.items():
+                    target_k = SITE_ALIASES.get(str(k), str(k))
+                    # 若同时存在新旧键，以新规范键为准，避免旧别名覆盖新配置。
+                    if str(k) == target_k or target_k not in normalized:
+                        normalized[target_k] = bool(v)
+                config[key] = normalized
 
     def _apply_effective_flags(self, site: dict) -> None:
         """把有效执行配置写入站点响应副本：proxy/emulate 有效 bool、云签能力与实际选择。
@@ -362,7 +370,7 @@ class AutoPtCheckin(_PluginBase):
             return {"success": False, "message": "站点配置必须是键值对象", "data": None}
         if set(config) - set(self.SITE_KEYS):
             return {"success": False, "message": "未知站点配置字段", "data": None}
-        return await self.api_save_config({**self._config, **deepcopy(config)})
+        return await self.api_save_config(deepcopy(config))
 
     def _resolve_favicon(self, base: str) -> str:
         """解析站点图标：首页 <link rel=icon> → /favicon.ico；失败返回空串。结果缓存于 icon.cache。"""
@@ -421,21 +429,27 @@ class AutoPtCheckin(_PluginBase):
             if not site.get('icon') and icon_cache.get(sid):
                 site['icon'] = icon_cache[sid]
             # 自定义站点同样解析图标；失败写 '' 占位，避免每次 /sites 都重试同一批 URL。
-            if (not site.get('icon') and icon_cache.get(sid) is None and site.get('url')):
+            if (not site.get('icon') and icon_cache.get(sid) is None and site.get('url') and not site.get('site_closed')):
                 pending_icons.append((sid, site['url']))
         if pending_icons:
-            # 后台异步解析：/sites 立即返回（icon 空），解析完写缓存，下次打开命中。
-            # 不在请求内等待——MP 重启后缓存全空时即使并发也要等最慢单站（8s 超时）。
-            import threading
+            # 后台异步解析：实例级 _icon_inflight 去重防冷启动并发风暴，逐站即时落盘。
+            to_fetch = []
+            with self._icon_lock:
+                for sid, url in pending_icons:
+                    if sid not in self._icon_inflight:
+                        self._icon_inflight.add(sid)
+                        to_fetch.append((sid, url))
+            if to_fetch:
+                def _resolve_batch(pairs: list, plugin):
+                    for sid, url in pairs:
+                        try:
+                            icon_val = plugin._resolve_favicon(url) or ''
+                            plugin._icons.put_many({sid: icon_val})
+                        finally:
+                            with plugin._icon_lock:
+                                plugin._icon_inflight.discard(sid)
 
-            def _resolve_batch(cache: dict, pairs: list, plugin):
-                for sid, url in pairs:
-                    cache[sid] = plugin._resolve_favicon(url) or ''
-                plugin._icons.put_many({sid: cache[sid] for sid, _ in pairs})
-
-            threading.Thread(target=_resolve_batch, args=(icon_cache, pending_icons, self), daemon=True).start()
-            for sid, _ in pending_icons:
-                icon_cache[sid] = ''
+                threading.Thread(target=_resolve_batch, args=(to_fetch, self), daemon=True).start()
 
         return {"success": True, "data": {"sites": sites, "sources": deepcopy(registry["sources"])}}
 
@@ -463,8 +477,7 @@ class AutoPtCheckin(_PluginBase):
                 state = row.get(f"{track}_state")
                 if state == PENDING:
                     # 未执行或 pending 结论均为有效队列待办；无能力/门控站不会处于 pending。
-                    if row.get(f"{track}_track_available", True):
-                        buckets["pending"] += 1
+                    buckets["pending"] += 1
                 elif state in (SUCCESS, FAILED) and str(row.get(f"{track}_time", "")).startswith(today):
                     buckets["success" if state == SUCCESS else "failed"] += 1
             latest[track] = buckets
@@ -501,7 +514,10 @@ class AutoPtCheckin(_PluginBase):
                 'cloudsign_capable': site['cloudsign_capable'],
                 'cloudsign_selected': site['cloudsign_selected'],
                 'shield': site['shield'],
-                                'sign_state': sign.get('state', 'disabled' if sid not in enabled else 'pending'),
+                'notice': site.get('notice', ''),
+                'site_closed': bool(site.get('site_closed', False)),
+                'site_status': site.get('site_status', 'ready'),
+                'sign_state': sign.get('state', 'disabled' if sid not in enabled else 'pending'),
                 'sign_status': sign.get('status', ''), 'sign_reason': sign.get('reason', ''),
                 'sign_time': sign.get('time', ''),
                 'sign_message': sign.get('message', ''),
@@ -758,8 +774,8 @@ class AutoPtCheckin(_PluginBase):
     def _execute_all_round(self, trigger="manual"):
         """双队列串行：先签到后登录；队列=状态表 failed/pending；单站失败当场重试 ≤ retry_count。"""
         self._last_round_results = {}
-        self._recompute_track_states()
         self._track_store().rollover()
+        self._recompute_track_states()
         # 每站客户端由独立 actor 创建、操作和关闭浏览器；不跨线程共享上下文。
         results = []
         for action in ("sign", "login"):

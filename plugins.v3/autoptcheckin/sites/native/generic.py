@@ -95,13 +95,22 @@ def build_generic_sites() -> list[type[NexusSignin]]:
                 item.get("status_map", {"未签到": "unsigned"}),
             ),
         }
-        for key in ("signed_marker", "use_default_message", "signin_capable", "signin_note", "login_capable", "emulate", "slow", "protocol_pending", "login_notice", "login_page_notice", "cloak_entry_path", "browser_login", "headful", "slow_timeout", "impersonate", "reset_hour"):
+        for key in ("signed_marker", "use_default_message", "signin_capable", "signin_note", "login_capable", "site_closed", "emulate", "slow", "protocol_pending", "login_notice", "login_page_notice", "cloak_entry_path", "browser_login", "headful", "slow_timeout", "impersonate", "reset_hour"):
             if key in item:
                 attrs[key] = item[key]
         if item["id"] == "shaobaoyuan":
             attrs["read_before"] = _shaobaoyuan_read_before
         if "success_texts" in item:
             attrs["success_texts"] = tuple(item["success_texts"])
+        if item.get("url_aliases"):
+            from urllib.parse import urlsplit as _urlsplit
+            _hosts = {
+                (_urlsplit(u if "://" in str(u) else "https://" + str(u)).hostname or "").lower().removeprefix("www.")
+                for u in (item["url"], *item["url_aliases"]) if u
+            }
+            attrs["match"] = staticmethod(
+                lambda url, hosts=_hosts: (_urlsplit(url if "://" in str(url or "") else "https://" + str(url or "")).hostname or "").lower().removeprefix("www.") in hosts
+            )
         if protocol == "get":
             attrs["action_path"] = _require(item, "action_get")
             attrs["action_referer"] = item.get("referer", False)

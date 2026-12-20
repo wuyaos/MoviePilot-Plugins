@@ -88,13 +88,13 @@ removeCustomDraft('60005');
 assert.ok(model.custom_sites_data.some(s => s.id === '60005'), 'draft delete not applied yet');
 saveCustomDraft();
 assert.ok(!sites.value.some(s=>s.id==='60005'));
-assert.ok(model.enabled_sites.includes('60005'));
-assert.ok(model.sign_sites.includes('60005'));
+// 删除自定义站点同步清理 enabled/sign/login/覆盖表/云签脏引用。
+assert.ok(!model.enabled_sites.includes('60005'));
+assert.ok(!model.sign_sites.includes('60005'));
 assert.ok(!model.login_sites.includes('60005'));
-// 删除 custom 条目同步清理覆盖表与云签选择。
 assert.ok(!('60005' in model.site_proxy));
-assert.ok('60005' in model.site_emulate);
-assert.ok(model.site_cloudsign.includes('60005'));
+assert.ok(!('60005' in model.site_emulate));
+assert.ok(!model.site_cloudsign.includes('60005'));
 // Host config replacement must normalize again and discard the old overlay.
 input.initialConfig = config();
 await nextTick();

@@ -18,7 +18,7 @@ from autoptcheckin.sites.native.generic import GenericPhoenixpt as PhoenixPT
 from autoptcheckin.sites.native.pttime import PTTime
 from autoptcheckin.sites.native.retrotoon import RetroToon
 from autoptcheckin.sites.native.siqi import SiQi
-from autoptcheckin.sites.native.hdchina import HDChina
+from autoptcheckin.sites.native.hdwing import Hdwing as HDChina
 from autoptcheckin.sites.native.generic import GenericHdupt as HDUpt
 from autoptcheckin.sites.native.generic import GenericHaidan as HaiDan
 from autoptcheckin.sites.native.btschool import BTSchool
@@ -41,7 +41,7 @@ class Http:
         self.calls.append(("get", url))
         return LoginPage(next(self.pages), url)
 
-    def post(self, url, *, data):
+    def post(self, url, *, data, headers=None):
         self.calls.append(("post", url, data))
         if self.error:
             raise TimeoutError()

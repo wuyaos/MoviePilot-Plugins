@@ -13,7 +13,7 @@ except ImportError:
     launch_context = None
 
 
-TURNSTILE_HEADFUL_SITES = {"vclib", "piggo"}
+TURNSTILE_HEADFUL_SITES = set()
 
 
 def site_requires_headful(site_id):
@@ -126,7 +126,7 @@ class CloakHttpClient:
                                         navigation_timeout=timeout,
                                         proxy=self.proxy)
             self.session.action_timeout = timeout
-            self.session.human_verify_timeout = 90000 if site.id == "vclib" else 60000
+            self.session.human_verify_timeout = 60000
             self.session.__enter__()
         try:
             self._pool.submit(_open).result()
@@ -220,7 +220,18 @@ class CloakHttpClient:
                 raise ValueError('image unavailable')
             return base64.b64decode(result['body'])
         return self._run(fetch)
-    def retain_cookies(self, names): return self.http.retain_cookies(names)
+    def retain_cookies(self, names):
+        self.http.retain_cookies(names)
+        if getattr(self, "session", None) is not None and getattr(self.session, "context", None) is not None:
+            try:
+                def _prune():
+                    kept = [c for c in self.session.context.cookies() if c.get("name") in names]
+                    self.session.context.clear_cookies()
+                    if kept:
+                        self.session.context.add_cookies(kept)
+                self._run(_prune)
+            except Exception:
+                pass
     def close(self):
         pool = getattr(self, "_pool", None)
         if not pool:
@@ -267,6 +278,23 @@ def _wait_for_locator(page, selectors, timeout_ms=20000):
     return None
 
 
+def _click_turnstile_checkbox(page) -> bool:
+    """尝试在 Cloudflare Turnstile iframe 中点击勾选框；未发现返回 False。"""
+    try:
+        for frame in getattr(page, "frames", ()) or ():
+            url = str(getattr(frame, "url", "") or "").lower()
+            if "challenges.cloudflare.com" not in url and "turnstile" not in url:
+                continue
+            for sel in ('input[type="checkbox"]', 'label', 'body'):
+                loc = frame.locator(sel).first
+                if loc.count():
+                    loc.click(timeout=3000)
+                    return True
+    except Exception:
+        return False
+    return False
+
+
 def _enabled_sign_button(page):
     """只返回已完成滑块后可提交的按钮，不误点门页提示按钮。"""
     selectors = (
@@ -275,7 +303,7 @@ def _enabled_sign_button(page):
         '#sign-button', '#sign_btn', '[id*="sign"] button',
         'button:not([disabled]):has-text("立即签到")',
         'button:not([disabled]):has-text("点我签到")',
-        'button:not([disabled]):has-text("签到")',
+        'button:not([disabled]):has-text("签到"):not(:has-text("规则"))',
         'a[href*="sign"]:has-text("立即签到")',
         'input[type="submit"][value*="签到"]',
         'button:not([disabled]):has-text("打卡")', 'text=打卡',
@@ -287,7 +315,7 @@ def _enabled_sign_button(page):
         text = (loc.inner_text() or "").strip()
     except Exception:
         text = ""
-    if "请先完成滑块" in text or "完成滑块" in text:
+    if any(bad in text for bad in ("请先完成滑块", "完成滑块", "签到规则", "打卡规则")):
         return None
     try:
         if hasattr(loc, "is_enabled") and not loc.is_enabled():

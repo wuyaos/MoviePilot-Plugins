@@ -44,7 +44,7 @@ def test_session_endpoint_keeps_path_and_appends_token():
 # ---- 配置矩阵与 Cookie 解析 ----
 
 def test_enabled_and_configured():
-    assert cloudsign.enabled('mua_xloli') and cloudsign.enabled('vclib') and cloudsign.enabled('ourbits')
+    assert cloudsign.enabled('mua_xloli') and cloudsign.enabled('ourbits') and not cloudsign.enabled('vclib')
     assert not cloudsign.enabled('52pt') and not cloudsign.enabled('hdsky')
     assert not cloudsign.configured({})
     assert not cloudsign.configured({'browserless_url': cloudsign.DEFAULT_BROWSERLESS_URL, 'browserless_token': ''})
@@ -67,7 +67,7 @@ def test_classify_priority_success_before_already():
     # 成功页常带「已连续签到 N 天」，必须先判成功
     assert cloudsign._classify('签到成功 已连续签到 3 天', rule) == 'success'
     assert cloudsign._classify('今日已签到', rule) == 'already'
-    assert cloudsign._classify('完成人机验证', cloudsign.CLOUD_RULES['vclib']) == 'pending'
+    assert cloudsign._classify('完成人机验证', {**rule, 'pending': ['完成人机验证']}) == 'pending'
     assert cloudsign._classify('<html>nothing</html>', rule) == 'unknown'
 
 
@@ -295,14 +295,15 @@ def test_sign_http_errors_map_to_network_error_and_never_leak_token(monkeypatch)
 
 
 def test_sign_timeout_is_transient_network_error(bql):
-    bql([requests.exceptions.Timeout('boom')])
-    result = cloudsign.sign('vclib', 'https://v.cb.land', 'a=1', {'browserless_token': 'tk'})
+    # ourbits 配了三档 solve_retry_timeouts（60/90/120s），连续三次超时才归 network_error。
+    bql([requests.exceptions.Timeout('boom')] * 3)
+    result = cloudsign.sign('ourbits', 'https://ourbits.club', 'a=1', {'browserless_token': 'tk'})
     assert result.status == 'network_error'
     assert '超时' in result.message
 
 
 def test_inject_script_contains_token_and_diag():
-    script = cloudsign.inject_script('0.abc', cloudsign.CLOUD_RULES['vclib'])
+    script = cloudsign.inject_script('0.abc', cloudsign.CLOUD_RULES['ourbits'])
     assert '0.abc' in script
     assert '__ptsignin_auto' in script and '__ptsignin_response' in script
     assert 'cf-turnstile-response' in script
@@ -410,7 +411,7 @@ def test_run_native_keeps_local_emulation_without_token(storage, monkeypatch):
 def test_shield_field_from_cloak_steps():
     assert shield_of(get_native_module('mua_xloli')) == 'cloud'
     assert shield_of(get_native_module('mua_xloli')) == 'cloud'
-    assert shield_of(get_native_module('vclib')) == 'cloud'
+    assert shield_of(get_native_module('vclib')) is None
     # 52pt 2026-10-28 转 signin_capable=False 并去掉仿真声明（站点入口下线）。
     assert shield_of(get_native_module('52pt')) is None
     assert shield_of(get_native_module('yema')) == 'emulate'
@@ -425,10 +426,9 @@ def test_registry_sites_carry_shield():
     assert rows['hdsky']['shield'] is None
 
 
-def test_vclib_pending_words_require_full_phrase():
-    # 2026-10-26 词表收紧回归：单「验证」/「人机」不再误判 pending（站点公告误伤实况），
-    # 仅完整人机验证引导短语命中。
-    rule = cloudsign.CLOUD_RULES['vclib']
+def test_pending_words_require_full_phrase():
+    # 词表收紧回归：单「验证」/「人机」不误判 pending，仅完整人机验证引导短语命中。
+    rule = {**cloudsign.CLOUD_RULES['mua_xloli'], 'pending': ['完成人机验证', '人机验证', '验证通过后']}
     assert cloudsign._classify('<div>邮箱验证帮助</div>', rule) == 'unknown'
     assert cloudsign._classify('<div>安全验证设置</div>', rule) == 'unknown'
     assert cloudsign._classify('<div>请完成人机验证后签到</div>', rule) == 'pending'

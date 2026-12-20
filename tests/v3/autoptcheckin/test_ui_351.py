@@ -86,7 +86,7 @@ def test_picker_chips_reflect_pending_or_enabled_sites():
     source = (SRC / 'Config.vue').read_text(encoding='utf8')
     assert 'pickerOpen.value ? pendingSites.value : model.enabled_sites' in source
     assert 'v-for="site in pickerSelected"' in source
-    assert '@click.stop.prevent="removePickerSite(site.id)"' in source
+    assert '@click.stop.prevent="pickerOpen ? removePickerSite(site.id) : togglePicker()"' in source
     assert 'if (pickerOpen.value) pendingSites.value = pendingSites.value.filter' in source
     assert 'else remove(id)' in source
 
@@ -162,13 +162,14 @@ def test_inline_removal_requires_confirmation():
 def test_filtered_select_all_preserves_nonmatching_draft():
     source = (SRC / 'Config.vue').read_text(encoding='utf8')
     functions = source.split('function toggleFilteredSelection()',1)[1].split('function remove(id)',1)[0]
-    script = "const assert=require('node:assert/strict');const filtered={value:[{id:'a'},{id:'b'}]},pendingSites={value:['x','a']},allFilteredSelected={value:false};function toggleFilteredSelection()" + functions + """
+    script = "const assert=require('node:assert/strict');const selectableFiltered={value:[{id:'a'},{id:'b'}]},pendingSites={value:['x','a']},allFilteredSelected={value:false};function toggleFilteredSelection()" + functions + """
 toggleFilteredSelection(); assert.deepEqual(pendingSites.value,['x','a','b']);
 allFilteredSelected.value=true;
 toggleFilteredSelection(); assert.deepEqual(pendingSites.value,['x']);
 """
     subprocess.run(['node','-e',script],check=True,capture_output=True,text=True)
     assert "allFilteredSelected ? '全不选' : '全选'" in source
+    assert 'selectableFiltered' in source and 'isClosed(site)' in source
 
 
 def test_badge_palette_has_light_and_dark_tokens():
@@ -250,8 +251,8 @@ loadHistory().then(result=>{assert.equal(result.items.length,205);assert.equal(c
 
 def test_config_pause_control_keeps_enabled_sites_and_switch_order():
     source = (SRC / 'Config.vue').read_text(encoding='utf8')
-    assert 'async function togglePaused(site)' in source
-    assert 'paused_sites: next' in source and 'model.paused_sites = next' in source
+    assert 'function togglePaused(site)' in source
+    assert 'model.paused_sites = [...paused]' in source
     assert "selected = computed(() => sites.value.filter(s => model.enabled_sites.includes(s.id)))" in source
     card = source.split('<span class="row-right">', 1)[1].split('</span></summary>', 1)[0]
     ordered = [' 代理', ' 仿真', ' 云签', ' 签到', ' 登录']

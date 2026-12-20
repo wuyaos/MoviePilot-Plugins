@@ -202,6 +202,7 @@
     "attendance_path": null,
     "signin_capable": false,
     "login_capable": false,
+    "site_closed": true,
     "signin_note": "站点已关闭",
     "login_notice": "站点已关闭"
   },
@@ -344,7 +345,8 @@
     "id": "pt_ying_us",
     "protocol": "nexus",
     "name": "樱花",
-    "url": "https://pt.ying.us.kg/",
+    "url": "https://pt.yinghuapt.top/",
+    "url_aliases": ["https://pt.ying.us.kg/"],
     "attendance_path": "/attendance.php"
   },
   {
@@ -372,7 +374,8 @@
     "protocol": "nexus",
     "name": "铂金家",
     "url": "https://pthome.net/",
-    "attendance_path": "/attendance.php"
+    "attendance_path": "/attendance.php",
+    "login_notice": "域名已过期（www.pthome.net），暂无法访问"
   },
   {
     "id": "ptlgs",
@@ -422,7 +425,8 @@
     "protocol": "nexus",
     "name": "杏坛",
     "url": "https://xingtan.one/",
-    "attendance_path": "/attendance.php"
+    "attendance_path": "/attendance.php",
+    "login_notice": "域名待售停放页（xingtan.one），暂无法访问"
   },
   {
     "id": "xingwan",
@@ -483,17 +487,29 @@
   },
   {
     "id": "vclib",
-    "protocol": "page_action",
+    "protocol": "nexus",
     "name": "VC-Lib",
     "url": "https://pt.vclib.online/",
     "attendance_path": "/attendance.php",
-    "emulate": true,
-    "cloak_steps": [
-      "human_verify",
-      "sign_button"
-    ],
-    "headful": true,
-    "success_texts": ["签到成功"],
+    "captcha": true,
+    "status_map": {
+      "今天已经签到过": "signed",
+      "今天已經簽到過": "signed",
+      "请勿重复刷新": "signed",
+      "請勿重複刷新": "signed",
+      "已经签到": "signed",
+      "已經簽到": "signed",
+      "今天已经签到": "signed",
+      "今天已經簽到": "signed",
+      "今天已簽到": "signed",
+      "今日已簽到": "signed",
+      "今日已签到": "signed",
+      "签到成功": "signed",
+      "簽到成功": "signed",
+      "签到已得": "signed",
+      "簽到已得": "signed",
+      "未签到": "unsigned"
+    },
     "signed_marker": "//h2[normalize-space(.)='签到成功']"
   },
   {
@@ -553,7 +569,7 @@
     "id": "kelu",
     "protocol": "nexus",
     "name": "可撸",
-    "url": "https://our.kelu.one/",
+    "url": "https://our.kelu.ovh/",
     "attendance_path": "/attendance.php",
     "status_map": {
       "今天已经签到过": "signed",

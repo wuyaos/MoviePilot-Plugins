@@ -157,7 +157,9 @@ class HistoryStore:
             record = {"time": self._clock().isoformat(), "site": result.site_id,
                       "trigger": result.metadata.get("trigger", "manual"),
                       "action": result.metadata.get("action", "sign"),
-                      "status": result.status.value, "message": result.message,
+                      "status": result.status.value,
+                      "reason": result.metadata.get("reason"),
+                      "message": result.message,
                       "reward": result.reward.reported if result.reward else None,
                       "evidence": {**evidence, "record_status": evidence.get("status", "")}}
         else:

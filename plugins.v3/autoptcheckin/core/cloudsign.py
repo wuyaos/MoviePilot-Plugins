@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Browserless 云签引擎（BQL）：mua_xloli / ourbits / vclib 三个 CF 盾站。
+"""Browserless 云签引擎（BQL）：mua_xloli / ourbits 两个 CF 盾站。
 
 设计约束（与 qingyukb/MoviePilot-Plugins 的差异）：
 - 不引入其 200 行全量注入脚本与通用规则引擎，只保留「solve → reconnect → 注入 → 提交 → verify」
@@ -30,7 +30,8 @@ DEFAULT_SOLVE_TIMEOUT_MS = 40000
 # 走云签的站点（CF 盾仿真站）；配置了 token 才实际分流。
 # 2026-11-23: tangpt 退出——浏览器实测未签表单已无 Turnstile（sitekey 空、仅「立即签到」submit），
 # solve 无 widget 可解致 11-21/23 连续「未获取到 token」；转 nexus HTTP 声明。
-CLOUD_SITES = ("mua_xloli", "ourbits", "vclib")
+# 2026-12-20: vclib 退出——实测直连 HTTP 200 返回标准 NexusPHP imagehash 图形验证码，已无 Turnstile；转 nexus + captcha OCR。
+CLOUD_SITES = ("mua_xloli", "ourbits")
 
 # 各站小规则：路径 / 提交方式 / 等待预算 / 判定关键词。
 # submit=auto 两段式（solve 拿 token → reconnect 留会话 → 第二段注入+兜底 POST+verify）；
@@ -66,26 +67,6 @@ CLOUD_RULES: dict[str, dict[str, Any]] = {
         "success": ["签到成功", "签到已得"],
         "already": ["今日已签到", "今天已经签到", "已经签到", "已签到"],
         "pending": [],
-    },
-    "vclib": {
-        # 2026-11-23 浏览器实测校准：结果页 h2「签到成功」+ 顶部「[签到已得600]」（NexusPHP），
-        # 未签表单内嵌 Turnstile（已签页表单不渲染，故已签快照无盾痕迹）。此前无 verify、
-        # 提交后只看 after 快照，连续 7 天首轮「提交后未确认」靠重入队兜底；补 verify 回读 +
-        # 「签到已得」「已经签到」判定词，与其他三站对齐。
-        "verify": "/attendance.php",
-        "verify_wait": 15000,
-        # 两段式：solve → reconnect → 注入提交（同源 attendance 表单兜底 POST）→ verify 回读
-        "path": "/attendance.php",
-        "submit": "auto",
-        "before_wait": 15000,
-        "solve_timeout": DEFAULT_SOLVE_TIMEOUT_MS,
-        "auto_wait": 30000,
-        "wait": 8000,
-        "success": ["签到成功", "签到已得", "簽到成功"],
-        "already": ["今日已签到", "今天已经签到", "已经签到", "已签到"],
-        # 2026-10-26: 原词表 ["验证", "人机"] 单字宽泛匹配——站点公告/导航含「验证」即误判
-        # 「仍待人机验证」（00:06 轮实况）。改为完整短语，仅真验证引导文案命中。
-        "pending": ["完成人机验证", "人机验证", "验证通过后"],
     },
 }
 

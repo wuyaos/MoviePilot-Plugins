@@ -112,7 +112,7 @@ def test_vclib_round_site_opens_headful_cloak_independently(monkeypatch):
     def execute(site_id, *args):
         client = cloak.CloakHttpClient(
             SimpleNamespace(cookies={}), {},
-            SimpleNamespace(id=site_id, url='https://fixture.invalid/'))
+            SimpleNamespace(id=site_id, url='https://fixture.invalid/', headful=(site_id == 'vclib')))
         client.close()
     plugin._run_with_retry = execute
     plugin._notify_round = lambda *args: None

@@ -56,7 +56,7 @@ def test_cloudsign_capability_is_declaration_and_selection_is_explicit():
     # 有能力且用户选择才 selected；显式 [] 不得经 falsy 回填。
     assert resolve('mua_xloli', {'site_cloudsign': []})['cloudsign_selected'] is False
     assert resolve('mua_xloli', {'site_cloudsign': ['mua_xloli']})['cloudsign_selected'] is True
-    assert resolve('mua_xloli', {'site_cloudsign': ['vclib']})['cloudsign_selected'] is False
+    assert resolve('mua_xloli', {'site_cloudsign': ['ourbits']})['cloudsign_selected'] is False
     assert resolve('mua_xloli', {'site_cloudsign': [123, 'mua_xloli']})['cloudsign_selected'] is True
 
 
@@ -84,7 +84,7 @@ def test_cloak_proxy_enabled_uses_host_settings(monkeypatch):
 
 # ---------- 迁移：旧名单 / token 播种 / 幂等 ----------
 
-DECLARED_EMULATE = {'ourbits', 'mua_xloli', 'hdkyl', 'mua_xloli', 'pt_0ff', 'vclib', 'piggo', '52pt', 'yema', 'anthelion'}
+DECLARED_EMULATE = {'ourbits', 'mua_xloli', 'hdkyl', 'pt_0ff', 'piggo', '52pt', 'yema', 'anthelion'}
 
 
 def _emulate_map(plugin):

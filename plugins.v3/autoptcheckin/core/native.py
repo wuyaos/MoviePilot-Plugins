@@ -106,7 +106,9 @@ class NativeHttpClient:
         # and resurrect values that the server deleted from its real cookie jar.
         cookies = session.cookies
         jar = cookies.jar if isinstance(getattr(cookies, 'jar', None), CookieJar) else cookies
-        self._cookie_url = getattr(self, '_cookie_url', None) or self.info.get('url') or url
+        # 首次请求即锚定实际目标站点的 host：避免 MP 登记旧域/异 www. 域时 Cookie 种错域导致 0 Cookie，
+        # 同时锁死首锚后不再向跨站重定向目标种植 Cookie（保持同源防泄漏边界）。
+        self._cookie_url = getattr(self, '_cookie_url', None) or url or self.info.get('url')
         host = urlsplit(self._cookie_url).hostname
         previous = self._cookie_snapshot if self._cookie_jar is jar else {}
         for name in previous.keys() - self.cookies.keys():
@@ -318,6 +320,8 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
     flags = resolve_site_flags(site.id, config or {},
                                declared_emulate=bool(getattr(site, 'emulate', False)),
                                mp_proxy=bool(info.get('proxy')), mp_render=bool(info.get('render')))
+    # 有效 proxy 必须同步进 info：NativeHttpClient 只读 info['proxy']（此前 site_proxy 覆盖对非仿真原生站失效）。
+    info = {**info, 'proxy': flags['proxy']}
     with runner.locks.acquire((site.id, '')) as acquired:
         if not acquired:
             return finish(SignResult.skipped())
@@ -434,6 +438,7 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
                 login = password_hook(ctx.http, {**info, **(config or {})})
                 persist_cookie_result(login, ctx.http, site.id, 'password_login', get_data, save_data)
                 if login.status == LoginStatus.LOGIN_OK:
+                    ctx.http = native_cloak_client(site, ctx.http, info, config or {})
                     result = site.signin(ctx)
                     persist_cookie_result(result, ctx.http, site.id, 'password_login', get_data, save_data)
                 else:
@@ -446,9 +451,15 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
                 result = SignResult(SignStatus.UNCONFIRMED, f'原生签到执行未确认：{type(exc).__name__} {str(exc)[:80]}'[:100])
             finally:
                 if ctx is not None and isinstance(ctx.http, (NativeHttpClient, CloakHttpClient)):
-                    ctx.http.close()
+                    try:
+                        ctx.http.close()
+                    except Exception:
+                        pass
                 if session is not None:
-                    session.close()
+                    try:
+                        session.close()
+                    except Exception:
+                        pass
         result.metadata['cookie_sources'] = attempted_cookie_sources
         return finish(result)
 
@@ -507,9 +518,12 @@ def cookie_candidates(site_id, info, custom_cookie, get_data, url=''):
         if cookie and cookie not in attempted_cookie_values:
             attempted_cookie_values.add(cookie)
             yield Credential(cookie_source, cookie)
-    cloud = cookiecloud_candidate(info.get('url') or url)
-    if cloud.credential is not None and cloud.credential.value not in attempted_cookie_values:
-        yield cloud.credential
+    lookup_urls = list(dict.fromkeys(u for u in (url, info.get('url')) if u))
+    for lookup_url in lookup_urls:
+        cloud = cookiecloud_candidate(lookup_url)
+        if cloud.credential is not None and cloud.credential.value not in attempted_cookie_values:
+            attempted_cookie_values.add(cloud.credential.value)
+            yield cloud.credential
 
 
 def persist_cookie_result(result, http, site_id, cookie_source, get_data, save_data):
@@ -616,31 +630,41 @@ def run_native_login(runner, site, info, *, custom_cookie='', trigger='manual', 
                 result = verify_hdarea_login(site, info, config=config or {})
                 result.metadata['transport'] = 'api'
                 return finish(result)
+        get_data = getattr(runner, 'get_data', None)
+        save_data = getattr(runner, 'save_data', None)
+        login_flags = resolve_site_flags(site.id, config or {},
+                                           declared_emulate=bool(getattr(site, 'emulate', False)),
+                                           mp_proxy=bool(info.get('proxy')), mp_render=bool(info.get('render')))
+        info = {**info, 'proxy': login_flags['proxy'],
+                'impersonate': bool(getattr(site, 'impersonate', False) or info.get('impersonate'))}
         if site.id == "ptskit":
             # StageAbove API Token 探活：检查 /api/auth/me 并提示 stageabove_device 就绪情况。
             apikey = str((config or {}).get('ptskit_apikey') or info.get('ptskit_apikey') or '').strip()
             if apikey:
                 from ..integrations.ptskit import verify_ptskit_login
-                site_proxy = (config or {}).get('site_proxy') if isinstance((config or {}).get('site_proxy'), dict) else {}
-                use_proxy = bool(site_proxy[site.id]) if site.id in site_proxy else bool(info.get('proxy'))
                 result = verify_ptskit_login(site, info, config=config or {},
-                                             get_data=getattr(runner, 'get_data', None),
+                                             get_data=get_data,
                                              custom_cookie=custom_cookie,
-                                             proxy=use_proxy)
+                                             proxy=login_flags['proxy'])
                 result.metadata['transport'] = 'api'
                 return finish(result)
         if site.credential.kind in ('api_key', 'password'):
             from ..integrations.login import CredentialLoginProtocol
             return finish(CredentialLoginProtocol(credential_check).login(info))
         if getattr(site, 'browser_login', False):
-            # 会话绑定浏览器指纹的站点（如 FileList）：HTTP 重放 Cookie 必失败，
-            # 用 CloakBrowser 真实浏览器带站点管理 Cookie 访问首页，以 logout 标记判定登录态。
+            # 会话绑定浏览器指纹的站点（如 FileList）：HTTP 重放 Cookie 必失败，不读 Cookie 表，
+            # 用 CloakBrowser 真实浏览器带站点管理 Cookie（含有效代理）访问首页，以 logout 标记判定登录态。
             from .cloak import CloakSession, run_isolated
+            from .siteconf import cloak_proxy
             url = info.get('url') or site.url
             raw = info.get('cookie') or custom_cookie or ''
+            proxy = cloak_proxy(login_flags['proxy'], config)
             try:
                 def verify_browser_login():
-                    with CloakSession(url=url, cookie=raw) as browser:
+                    kwargs = {'url': url, 'cookie': raw}
+                    if proxy:
+                        kwargs['proxy'] = proxy
+                    with CloakSession(**kwargs) as browser:
                         browser.goto(url)
                         body = browser.page.locator('body').inner_text()
                         return 'logout' in body.lower() or 'log out' in body.lower()
@@ -649,9 +673,6 @@ def run_native_login(runner, site, info, *, custom_cookie='', trigger='manual', 
                 return finish(LoginResult(LoginStatus.AUTH_FAILED, 'Cookie 已失效（浏览器核验跳转登录页）'))
             except Exception as exc:
                 return finish(LoginResult(LoginStatus.UNCONFIRMED, f'浏览器登录核验异常：{type(exc).__name__}'))
-        get_data = getattr(runner, 'get_data', None)
-        save_data = getattr(runner, 'save_data', None)
-        info = {**info, 'impersonate': bool(getattr(site, 'impersonate', False) or info.get('impersonate'))}
         attempted_cookie_sources = []
         result = LoginResult(LoginStatus.AUTH_FAILED, '缺少可用 Cookie')
         try:

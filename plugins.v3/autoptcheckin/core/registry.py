@@ -19,6 +19,10 @@ from ..integrations.sunnypt import API as SUNNYPT_API
 
 _MATCHERS = {}
 _NATIVE_MODULES = {}
+# 合并/改名站点别名：兼容老配置键、单站接口参数及历史引用。
+SITE_ALIASES = {"hdchina": "hdwing"}
+# 无需 MP 站点管理即可独立凭据运行的站点（纯账密集成 + 账密兜底/官方 API 独立站）。
+STANDALONE_CAPABLE_SITES = frozenset({"rousi", "sunnypt", "mteam", "piggo", "yzyy", "ourbits", "hdarea"})
 
 def hostname(value):
     return (urlsplit(value if '://' in value else 'https://' + str(value or '')).hostname or '').lower().removeprefix('www.')
@@ -36,6 +40,8 @@ def managed_site(site_id):
 
 def site_id_for_domain(value):
     _discovery()
+    if value in SITE_ALIASES:
+        return SITE_ALIASES[value]
     normalized = hostname(value)
     for site_id, module in _NATIVE_MODULES.items():
         if value == site_id or (module.url and hostname(module.url) == normalized):
@@ -89,7 +95,8 @@ def discover_sites(package_name: str | None = None) -> dict:
                     sites.append({'id': cls.id, 'name': cls.name, 'native': True,
                                   'login_capable': cls.login_capable, 'url': cls.url or '', 'credential': credential(cls.credential),
                                   'cf': 'unknown' if cls.cf is None else cls.cf, 'source': '插件适配', 'impersonate': bool(getattr(cls, 'impersonate', False)), 'hook_implemented': bool(getattr(cls, 'hook_implemented', True)),
-                                  'emulate': bool(getattr(cls, 'emulate', False)), 'notice': getattr(cls, 'login_notice', '') or '',
+                                  'emulate': bool(getattr(cls, 'emulate', False)), 'notice': getattr(cls, 'login_notice', '') or getattr(cls, 'signin_note', '') or '',
+                                  'site_closed': bool(getattr(cls, 'site_closed', False)),
                                   # Capability is code support, never the effective emulate selection.
                                   'emulate_capable': bool(getattr(cls, 'cloak_steps', ())) or callable(getattr(cls, 'keepalive_login', None)),
                                   'cloudsign_capable': cloudsign.enabled(cls.id),
@@ -149,7 +156,8 @@ def builtin_site_ids() -> set:
 
 def get_native_module(site_id):
     _discovery()
-    return _NATIVE_MODULES[site_id]()
+    canonical = SITE_ALIASES.get(site_id, site_id)
+    return _NATIVE_MODULES[canonical]()
 
 
 def get_registry(custom_sites_data=None, sign_sites=None) -> dict:
@@ -200,4 +208,23 @@ def get_registry(custom_sites_data=None, sign_sites=None) -> dict:
             'credential': credential(CredentialSpec()), 'cf': 'unknown',
             'shield': 'emulate' if bool(item.get('emulate', False)) else None})
         known.add(item['id'])
+    for site in registry['sites']:
+        closed = bool(site.get('site_closed')) or (
+            site.get('signin_capable') is False and site.get('login_capable') is False
+        )
+        standalone = bool(site.get('standalone_capable')) or (str(site.get('id')) in STANDALONE_CAPABLE_SITES)
+        mp_configured = site.get('source') == 'MP 站点'
+        is_custom = site.get('source') == '自定义站点'
+        site['site_closed'] = closed
+        site['standalone_capable'] = standalone
+        site['mp_configured'] = mp_configured
+        if closed:
+            site['site_status'] = 'closed'
+            site['selectable'] = False
+        elif mp_configured or is_custom or standalone:
+            site['site_status'] = 'ready'
+            site['selectable'] = True
+        else:
+            site['site_status'] = 'unconfigured'
+            site['selectable'] = False
     return registry

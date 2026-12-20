@@ -75,7 +75,7 @@ class Page:
         return '<h2>签到已得100</h2>'
 
 
-@pytest.mark.parametrize('sid', ['mua_xloli', 'vclib'])
+@pytest.mark.parametrize('sid', ['mua_xloli'])
 @pytest.mark.parametrize('verify', ['absent', 'token', 'timeout', 'error'])
 def test_human_verify_continues_to_sign_and_stashed_readback(sid, verify, monkeypatch):
     site = get_native_module(sid)
@@ -131,7 +131,7 @@ def test_human_verify_timeout_is_per_site(monkeypatch):
         def close(self): pass
     monkeypatch.setattr(cloak, 'CloakSession', Session)
     http = SimpleNamespace(cookies={})
-    for sid, timeout in [('vclib', 90000), ('mua_xloli', 60000)]:
+    for sid, timeout in [('mua_xloli', 60000)]:
         site = get_native_module(sid)
         client = cloak.CloakHttpClient(http, {'url': 'https://fixture.invalid/'}, site)
         try:

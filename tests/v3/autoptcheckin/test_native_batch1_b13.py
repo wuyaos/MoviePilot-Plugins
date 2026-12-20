@@ -12,7 +12,7 @@ from autoptcheckin.core.models import LoginPage, SignResult, SignStatus
 from autoptcheckin.core.registry import discover_sites
 from autoptcheckin.core.sitemodel import SignContext
 from autoptcheckin.sites.native.hdbao import HDBao
-from autoptcheckin.sites.native.hdchina import HDChina
+from autoptcheckin.sites.native.hdwing import Hdwing as HDChina
 from autoptcheckin.sites.native.generic import GenericHdcity as HDCity
 from autoptcheckin.sites.native.generic import GenericHdupt as HDUpt
 from autoptcheckin.sites.native.generic import GenericHhanclub as Hhanclub
@@ -45,7 +45,7 @@ class Http:
             return LoginPage("untrusted reply", url)
         return LoginPage(next(self.pages), url)
 
-    def post(self, url, *, data):
+    def post(self, url, *, data, headers=None):
         self.calls.append(("post", url, data))
         if self.error:
             raise TimeoutError()
@@ -171,7 +171,8 @@ def test_b13_not_enabled_still_skipped_before_credentials(monkeypatch, site_cls)
 def test_hdchina_only_v2_proven_message_is_mapped():
     site = HDChina()
     assert site.pre_read_spec.status_map == {"已签到": "signed"}
-    for markup in ('<a href="#">已签到</a>', '<a class="label label-default" href="/other">已签到</a>', page(site, "未知文本")):
+    assert site.match("https://hdchina.org/") and site.match("https://hdwing.org/")
+    for markup in ('<main>已签到</main>', '<a onclick="do_signin()">签到</a><a href="#">已签到</a>', page(site, "未知文本")):
         assert site.signin(context(site, Http([markup]))).status == 'protocol_pending'
 
 

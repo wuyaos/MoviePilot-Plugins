@@ -15,9 +15,9 @@ from autoptcheckin.core.registry import get_native_module, discover_sites
 from autoptcheckin.core.sitemodel import RecordSpec, SignContext
 from autoptcheckin.core.native import NativeHttpClient
 
-IDS = 'hdarea nexushd ttg u2 hdchina opencd pterclub zhuque'.split()
-API = 'hdchina opencd pterclub zhuque'.split()
-RECEIPTS = dict(hdchina={'state': 'success'}, opencd={'state': 'success'},
+IDS = 'hdarea nexushd ttg u2 hdwing opencd pterclub zhuque'.split()
+API = 'hdwing opencd pterclub zhuque'.split()
+RECEIPTS = dict(hdwing={'state': 'success'}, opencd={'state': 'success'},
                 pterclub={'status': '1'}, zhuque={'status': 200, 'data': {'bonus': 0}})
 
 
@@ -31,14 +31,14 @@ def initial(sid):
         'u2': '<form method="post" action="showup.php?action=show">' + ''.join(
             f'<input name="{key}" value="fixture">' for key in ('_csrf', 'req', 'hash', 'form'))
             + '<input type="submit" name="choice" value="作品"></form>',
-        'hdchina': '<meta name="x-csrf" content="fixture">',
+        'hdwing': '<meta name="x-csrf" content="fixture">',
         'zhuque': '<meta name="x-csrf-token" content="fixture">',
     }.get(sid, '<main>签到</main>')
 
 
 def signed(sid):
     return {'u2': '<a href="showup.php">已签到</a>', 'ttg': '<b style="color:green;">已签到</b>',
-            'hdchina': '<a class="label label-default" href="#">已签到</a>',
+            'hdwing': '<a class="label label-default" href="#">已签到</a>',
             'opencd': '<a href="/plugin_sign-in.php?cmd=show-log">记录</a>',
             'hdarea': message('此次签到您获得'), 'nexushd': message('本次签到获得')}.get(sid, '<main>unknown</main>')
 
@@ -113,8 +113,8 @@ def test_c34_three_states_and_single_action(sid, state):
         assert dict(action[2]['data']) == {'signed_timestamp': '1234567890', 'signed_token': 'fixture'}
     if sid == 'u2':
         assert dict(action[2]['data']) == {'_csrf': 'fixture', 'req': 'fixture', 'hash': 'fixture', 'form': 'fixture', 'message': '一切随缘~', 'choice': '作品'}
-    if sid == 'hdchina':
-        assert http.retained == {'hdchina'} and dict(action[2]['data']) == {'csrf': 'fixture'}
+    if sid == 'hdwing':
+        assert dict(action[2]['data']) == {'csrf': 'fixture'}
     if sid == 'zhuque':
         assert action[2] == {'headers': {'x-csrf-token': 'fixture'}, 'json': {'all': 1, 'resetModal': 'true'}}
         if state == 'signed':
@@ -127,7 +127,7 @@ def test_c34_timeout_never_retries_and_always_rereads(sid, fresh_ok):
     site = get_native_module(sid)
     http = Http(site, receipt=TimeoutError(), fresh=signed(sid) if fresh_ok else TimeoutError())
     result = site.signin(context(site, http))
-    assert result.status == ('success' if fresh_ok and sid in {'hdarea', 'nexushd', 'ttg', 'u2', 'hdchina', 'opencd'} else 'unconfirmed')
+    assert result.status == ('success' if fresh_ok and sid in {'hdarea', 'nexushd', 'ttg', 'u2', 'hdwing', 'opencd'} else 'unconfirmed')
     assert len(http.actions) == 1 and http.reads == 2
 
 
@@ -139,7 +139,7 @@ def test_api_explicit_receipt_survives_failed_reread(sid):
     assert len(http.actions) == 1 and http.reads == 2
 
 
-@pytest.mark.parametrize('sid', ['hdarea', 'nexushd', 'ttg', 'u2', 'hdchina', 'opencd'])
+@pytest.mark.parametrize('sid', ['hdarea', 'nexushd', 'ttg', 'u2', 'hdwing', 'opencd'])
 def test_c34_already_skips_action(sid):
     site = get_native_module(sid)
     http = Http(site, before=signed(sid))
@@ -181,7 +181,7 @@ def test_u2_before_reset_hour_unsigned_still_submits(daytime):
     assert result.status == 'success'
 
 
-@pytest.mark.parametrize('sid', ['ttg', 'u2', 'hdchina', 'zhuque'])
+@pytest.mark.parametrize('sid', ['ttg', 'u2', 'hdwing', 'zhuque'])
 @pytest.mark.parametrize('mutation', ['missing', 'duplicate', 'foreign'])
 def test_dynamic_parameters_missing_ambiguous_or_foreign(sid, mutation):
     site = get_native_module(sid)
@@ -242,7 +242,7 @@ def test_opencd_submits_form_csrf_token():
 
 @pytest.mark.parametrize('value,state', [(True, 'signed'), (False, 'unsigned'), (1, 'unconfirmed'), (0, 'unconfirmed'), ('true', 'unconfirmed'), ('false', 'unconfirmed'), (None, 'unconfirmed'), ({}, 'unconfirmed')])
 def test_record_spec_bool_exact_type(value, state):
-    site = get_native_module('hdchina')
+    site = get_native_module('hdwing')
     ctx = context(site, Http(site))
     spec = RecordSpec(source='response_json', response_field='success', status_map={True: 'signed', False: 'unsigned'})
     assert ctx.read_record(LoginPage(json.dumps({'success': value}), site.url), spec).status == state
@@ -295,7 +295,7 @@ def test_api_unknown_or_wrong_type_is_not_success(sid, value):
     assert len(http.actions) == 1 and http.reads == 2
 
 
-@pytest.mark.parametrize('sid', ['hdchina', 'opencd'])
+@pytest.mark.parametrize('sid', ['hdwing', 'opencd'])
 def test_api_safe_signed_marker_precedes_bad_receipt(sid):
     site = get_native_module(sid)
     http = Http(site, fresh=signed(sid), receipt='broken JSON')

@@ -116,6 +116,25 @@ def test_solve_pow_matches_worker_spec():
 
 # ---- 注册与域名匹配 ----
 
+def test_resolve_device_cookie_prefers_new_domain_over_old_ptskit(monkeypatch):
+    queried = []
+
+    def fake_cc(url):
+        queried.append(url)
+        if "stageabove.top" in url:
+            return SimpleNamespace(credential=Credential("cookiecloud", "stageabove_device=from_cc"))
+        return SimpleNamespace(credential=Credential("cookiecloud", "c_secure_pass=old"))
+
+    import autoptcheckin.core.credentials as creds
+    monkeypatch.setattr(creds, "cookiecloud_candidate", fake_cc)
+    found = ptskit.resolve_device_cookie(
+        "ptskit", {"url": "https://www.ptskit.org/", "cookie": "c_secure_pass=old"},
+        get_data=lambda _: {}, url="https://www.stageabove.top/",
+    )
+    assert found == "stageabove_device=from_cc"
+    assert queried == ["https://www.stageabove.top/"]
+
+
 def test_registry_discovers_stageabove_module_and_no_generic_duplicate():
     declarations = json.loads(
         (Path(__file__).parents[3] / "plugins.v3" / "autoptcheckin" / "sites" / "native" / "generic_sites.json").read_text(encoding="utf-8")

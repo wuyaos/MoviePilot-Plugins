@@ -76,9 +76,17 @@ def resolve_device_cookie(site_id, info, *, get_data=None, custom_cookie="", url
             return found
     try:
         from ..core.credentials import cookiecloud_candidate
-        cloud = cookiecloud_candidate((info or {}).get("url") or url)
-        if cloud.credential is not None and cloud.credential.value:
-            return extract_device_cookie(cloud.credential.value)
+        # 优先按新站域名（url=base_url）查 CookieCloud，避免 MP 站点仍挂旧 ptskit.org 时漏取 stageabove_device。
+        lookup_urls = [url]
+        info_url = str((info or {}).get("url") or "").strip()
+        if info_url and info_url != url and "ptskit.org" not in info_url.lower():
+            lookup_urls.append(info_url)
+        for lookup in lookup_urls:
+            cloud = cookiecloud_candidate(lookup)
+            if cloud.credential is not None and cloud.credential.value:
+                found = extract_device_cookie(cloud.credential.value)
+                if found:
+                    return found
     except Exception:
         pass
     return ""
@@ -334,7 +342,7 @@ def _fetch_session_token(base_url, http):
 
 
 def run_ptskit_api(site, info, *, config=None, cancel=None, read_only=False,
-                   request=None, get_data=None, custom_cookie="", proxy=False, ocr=None):
+                   request=None, get_data=None, custom_cookie="", proxy=None, ocr=None):
     """ptskit_apikey 优先通道：Bearer API Token + 长效 stageabove_device Cookie。"""
     apikey = _api_key(info, config)
     if not apikey:
@@ -344,7 +352,8 @@ def run_ptskit_api(site, info, *, config=None, cancel=None, read_only=False,
         getattr(site, "id", "ptskit"), info,
         get_data=get_data, custom_cookie=custom_cookie, url=base_url,
     )
-    use_proxy = bool(proxy or (info or {}).get("proxy"))
+    # 遵循 siteconf.resolve 显式 false 终结继承约定：仅 proxy is None 时回退 info['proxy']。
+    use_proxy = bool((info or {}).get("proxy")) if proxy is None else bool(proxy)
     req = request or (lambda method, url, *, headers, payload:
                       _default_request(method, url, headers=headers, payload=payload, proxy=use_proxy))
     return _execute_checkin(
@@ -376,13 +385,13 @@ def run_ptskit_cookie(site, ctx, *, read_only=False):
 
 
 def verify_ptskit_login(site, info, *, config=None, request=None,
-                        get_data=None, custom_cookie="", proxy=False):
+                        get_data=None, custom_cookie="", proxy=None):
     """API Token 探活（登录轨分流）：GET /api/auth/me 验证 Token 与设备凭证状态。"""
     apikey = _api_key(info, config)
     if not apikey:
         return LoginResult(LoginStatus.UNCONFIRMED, "未配置 ptskit_apikey，登录轨走 Cookie（防御位）")
     base_url = _base_url(site, info)
-    use_proxy = bool(proxy or (info or {}).get("proxy"))
+    use_proxy = bool((info or {}).get("proxy")) if proxy is None else bool(proxy)
     req = request or (lambda method, url, *, headers, payload:
                       _default_request(method, url, headers=headers, payload=payload, proxy=use_proxy))
     headers = {"Authorization": f"Bearer {apikey}", "Accept": "application/json"}
