@@ -51,9 +51,9 @@ MoviePilot V2 的 BakaBT Freeleech 刷流插件。
 ## 校验
 
 ```bash
-python3 -m py_compile plugins.v2/bakabtbrush/__init__.py
-python3 -m compileall plugins.v2/bakabtbrush
+micromamba run -n base python -m py_compile plugins.v2/bakabtbrush/__init__.py
+micromamba run -n base python -m compileall plugins.v2/bakabtbrush
 PYTHONIOENCODING=utf-8 micromamba run -n mp-plugins-test python -m pytest plugins.v2/bakabtbrush/tests -q
-python3 -m json.tool package.v2.json >/dev/null
+micromamba run -n base python -m json.tool package.v2.json >/dev/null
 git diff --check
 ```

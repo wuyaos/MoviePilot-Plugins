@@ -33,4 +33,4 @@ PT 站点自动签到与模拟登录，支持验证码。
 - 特定站点适配放入 `sites/`，通过 `match(url)` 加载，不在主流程堆叠站点判断。
 - 服务器繁忙、维护、403、网关错误等站点异常不应误报 Cookie 失效。
 - `checkin_force` 要同时覆盖签到和登录，注意 `_clean` 在两次 `__do()` 前的恢复。
-- 提交前至少执行 `python3 -c "import ast; ast.parse(open('plugins.v2/autoptcheckin/__init__.py').read())"`。
+- 提交前至少执行 `micromamba run -n base python -c "import ast; ast.parse(open('plugins.v2/autoptcheckin/__init__.py').read())"`。

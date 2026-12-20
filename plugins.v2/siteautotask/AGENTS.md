@@ -94,8 +94,8 @@
 ## 校验
 
 ```bash
-python3 -m unittest discover -s plugins.v2/siteautotask/tests -v
-find plugins.v2/siteautotask -name '*.py' -print0 | xargs -0 -n1 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())'
+micromamba run -n base python -m unittest discover -s plugins.v2/siteautotask/tests -v
+find plugins.v2/siteautotask -name '*.py' -print0 | xargs -0 -n1 micromamba run -n base python -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())'
 ```
 
 真实购买、喊话、抽奖测试必须明确确认，默认只使用 mock 或只读请求。
