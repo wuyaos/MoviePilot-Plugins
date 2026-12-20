@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from .sitemodel import SiteModule
 from . import cloudsign
-from .credentials import CredentialSpec
+from .credentials import CredentialSpec, cookiecloud_groups_cached, cookiecloud_has_url
 from ..integrations.rousi import ROUSI_CREDENTIALS
 from ..integrations.sunnypt import SUNNYPT_CREDENTIALS
 from ..integrations.rousi import BASE as ROUSI_BASE
@@ -160,7 +160,7 @@ def get_native_module(site_id):
     return _NATIVE_MODULES[canonical]()
 
 
-def get_registry(custom_sites_data=None, sign_sites=None) -> dict:
+def get_registry(custom_sites_data=None, sign_sites=None, stored_cookie_ids=None) -> dict:
     registry = deepcopy(_discovery())
     try:
         managed = managed_sites()
@@ -191,16 +191,23 @@ def get_registry(custom_sites_data=None, sign_sites=None) -> dict:
             return ''
     known_hosts = {host for host in (_host(site.get('url')) for site in registry['sites']) if host}
     custom_sign = None if sign_sites is None else {str(s) for s in sign_sites}
+    custom_urls = []
+    custom_hosts = set()
     for item in custom_sites_data or []:
         if not isinstance(item, dict) or not item.get('id') or item['id'] in known:
             continue
+        item_url = item.get('url', '')
+        host = _host(item_url)
+        if item_url:
+            custom_urls.append(item_url)
+        if host:
+            custom_hosts.add(host)
         # 与适配器/宿主站点同域的自定义条目不再单列为自定义站点，
-        # 仅作为该域名的 Cookie 来源（执行链按域名桥接 custom_cookie）。
-        host = _host(item.get('url'))
+        # 仅作为该域名的凭据/配置来源（执行链按域名桥接 custom_cookie）。
         if host and host in known_hosts:
             continue
         registry['sites'].append({'id': item['id'], 'name': item.get('name', ''),
-            'url': item.get('url', ''), 'emulate': bool(item.get('emulate', False)),
+            'url': item_url, 'emulate': bool(item.get('emulate', False)),
             'source': '自定义站点', 'icon': '', 'native': False,
             'login_capable': True,
             'signin_capable': (True if custom_sign is None else str(item['id']) in custom_sign),
@@ -208,20 +215,44 @@ def get_registry(custom_sites_data=None, sign_sites=None) -> dict:
             'credential': credential(CredentialSpec()), 'cf': 'unknown',
             'shield': 'emulate' if bool(item.get('emulate', False)) else None})
         known.add(item['id'])
+    stored_ids = {str(s) for s in (stored_cookie_ids or ())}
+    cc_groups = None
+    cc_loaded = False
     for site in registry['sites']:
+        sid = str(site.get('id', ''))
         closed = bool(site.get('site_closed')) or (
             site.get('signin_capable') is False and site.get('login_capable') is False
         )
-        standalone = bool(site.get('standalone_capable')) or (str(site.get('id')) in STANDALONE_CAPABLE_SITES)
+        standalone = bool(site.get('standalone_capable')) or (sid in STANDALONE_CAPABLE_SITES)
         mp_configured = site.get('source') == 'MP 站点'
         is_custom = site.get('source') == '自定义站点'
+        site_host = _host(site.get('url'))
+        match_fn = _MATCHERS.get(sid)
+        custom_configured = (
+            (bool(site_host) and site_host in custom_hosts)
+            or (callable(match_fn) and any(match_fn(u) for u in custom_urls))
+        )
+        stored_configured = sid in stored_ids
+        cookiecloud_configured = False
+        if not closed and not (mp_configured or is_custom or custom_configured or standalone or stored_configured):
+            if not cc_loaded:
+                cc_groups = cookiecloud_groups_cached()
+                cc_loaded = True
+            if cc_groups:
+                candidate_urls = [site.get('url', '')]
+                if site.get('url_aliases'):
+                    candidate_urls.extend(site.get('url_aliases') or ())
+                cookiecloud_configured = any(cookiecloud_has_url(u, cc_groups) for u in candidate_urls if u)
         site['site_closed'] = closed
         site['standalone_capable'] = standalone
         site['mp_configured'] = mp_configured
+        site['custom_configured'] = custom_configured
+        site['cookiecloud_configured'] = cookiecloud_configured
+        site['stored_cookie_configured'] = stored_configured
         if closed:
             site['site_status'] = 'closed'
             site['selectable'] = False
-        elif mp_configured or is_custom or standalone:
+        elif mp_configured or is_custom or custom_configured or standalone or cookiecloud_configured or stored_configured:
             site['site_status'] = 'ready'
             site['selectable'] = True
         else:

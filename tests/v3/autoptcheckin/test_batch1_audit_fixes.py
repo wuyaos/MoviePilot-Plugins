@@ -134,3 +134,44 @@ def test_click_turnstile_checkbox_exists_and_handles_missing_frames():
     assert callable(cloak._click_turnstile_checkbox)
     page = SimpleNamespace(frames=[])
     assert cloak._click_turnstile_checkbox(page) is False
+
+def test_registry_ready_via_custom_host_cookiecloud_and_stored_cookie(monkeypatch):
+    """同域自定义站点(digitalcore)、CookieCloud(darkland)、统一Cookie表(lpbits)均视为 ready 可选。"""
+    from autoptcheckin.core import registry
+
+    monkeypatch.setattr(registry, "managed_sites", lambda: [])
+    # 模拟 CookieCloud 中已有 darkland.top 有效 Cookie
+    fake_groups = {
+        "darkland.top": [
+            {"domain": ".darkland.top", "name": "session_id", "value": "abc123"},
+        ]
+    }
+    monkeypatch.setattr(registry, "cookiecloud_groups_cached", lambda: fake_groups)
+
+    reg = registry.get_registry(
+        custom_sites_data=[
+            {"id": "custom-dc", "name": "digitalcore", "url": "https://digitalcore.club/"},
+        ],
+        stored_cookie_ids={"lpbits"},
+    )
+    by_id = {s["id"]: s for s in reg["sites"]}
+
+    # 1) DigitalCore: 同域自定义站点折叠后标记 custom_configured -> ready
+    assert by_id["digitalcore"]["custom_configured"] is True
+    assert by_id["digitalcore"]["site_status"] == "ready"
+    assert by_id["digitalcore"]["selectable"] is True
+    assert "custom-dc" not in by_id
+
+    # 2) DarkLand: CookieCloud 有有效 Cookie -> ready
+    assert by_id["darkland"]["cookiecloud_configured"] is True
+    assert by_id["darkland"]["site_status"] == "ready"
+    assert by_id["darkland"]["selectable"] is True
+
+    # 3) LP-Bits: 统一 Cookie 表已有 Cookie -> ready
+    assert by_id["lpbits"]["stored_cookie_configured"] is True
+    assert by_id["lpbits"]["site_status"] == "ready"
+    assert by_id["lpbits"]["selectable"] is True
+
+    # 4) NexusHD: 四类来源均无 -> 仍为 unconfigured 且不可选
+    assert by_id["nexushd"]["site_status"] == "unconfigured"
+    assert by_id["nexushd"]["selectable"] is False

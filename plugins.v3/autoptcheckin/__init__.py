@@ -38,7 +38,7 @@ class AutoPtCheckin(_PluginBase):
     plugin_id = "AutoPtCheckin"
     plugin_name = "PT 签到中心"
     plugin_desc = "PT 站点自动签到与模拟登录"
-    plugin_version = "4.3.32"
+    plugin_version = "4.3.33"
     plugin_author = "wuyaos"
     plugin_config_prefix = "autoptcheckin_"
 
@@ -413,9 +413,17 @@ class AutoPtCheckin(_PluginBase):
         return ""
 
     def _registry(self) -> dict:
-        """站点注册表：自定义站签到能力跟随 dialog 勾选（sign_sites）。"""
+        """站点注册表：自定义站签到能力跟随 dialog 勾选（sign_sites），并透传统一 Cookie 表已存站。"""
+        stored_ids = set()
+        try:
+            table = self.get_data('cookies.table')
+            if isinstance(table, dict):
+                stored_ids = {str(k) for k, v in table.items() if isinstance(v, dict) and v.get('cookie')}
+        except Exception:
+            stored_ids = set()
         return get_registry(self._config.get('custom_sites_data', []),
-                            sign_sites=self._config.get('sign_sites', []))
+                            sign_sites=self._config.get('sign_sites', []),
+                            stored_cookie_ids=stored_ids)
 
     async def api_sites(self) -> dict:
         registry = self._registry()
