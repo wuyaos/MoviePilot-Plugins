@@ -17,14 +17,14 @@ from autoptcheckin.sites.native import generic
 
 def test_generic_declarations_unique_and_credential_free():
     rows = json.loads(generic._DECLARATIONS.read_text(encoding='utf-8'))
-    assert len(rows) == 93  # piggo/hxpt/ptskit 收敛为独立模块
-    assert len({row["id"] for row in rows}) == 93
-    assert len({row["url"] for row in rows}) == 93
+    assert len(rows) == 92  # piggo/hxpt/ptskit/cangbao 收敛为独立模块
+    assert len({row["id"] for row in rows}) == 92
+    assert len({row["url"] for row in rows}) == 92
     assert not {'hares', '52movie'} & {row['id'] for row in rows}
     assert all({'id', 'name', 'url', 'protocol'} <= set(row) for row in rows)
     base = {'id', 'name', 'url', 'attendance_path', 'protocol'}
     base_rows = sum(set(row) == base for row in rows)
-    assert base_rows == 39  # pthome/xingtan 补 login_notice，pt_ying_us 补 url_aliases
+    assert base_rows == 38  # cangbao 收敛为独立模块；pthome/xingtan 补 login_notice，pt_ying_us 补 url_aliases
     extras = [row for row in rows if set(row) != base]
     assert all(set(row) <= {'id', 'name', 'url', 'url_aliases', 'attendance_path', 'protocol', 'action_get', 'browserless', 'captcha', 'cloak_steps', 'emulate', 'form_data', 'form_path', 'login_notice', 'login_page_notice', 'message', 'protocol_pending', 'record_spec', 'referer', 'safe_read_path', 'signed_marker', 'signin_capable', 'signin_note', 'login_capable', 'site_closed', 'status_map', 'use_default_message', 'cloak_entry_path', 'browser_login', 'slow', 'slow_timeout', 'headful', 'impersonate', 'reset_hour', 'success_texts'} for row in extras)
     assert not {'pterclub', 'pterclub_g', 'mteam', 'darkland', 'digitalcore', 'iptorrents'} & {row['id'] for row in rows}  # jpopsuki/nebulance/filelist 已转正为仅登录声明
@@ -34,7 +34,7 @@ def test_generic_dynamic_registry_and_default_message_chain():
     rows = registry.discover_sites()['sites']
     native = [row for row in rows if row['native']]
     # Baseline includes GTK and LP-Bits in addition to the original 46 declarations.
-    assert len(list(generic._DECLARATIONS.parent.glob("*.py"))) - 2 == 33  # hdchina 合并入 hdwing
+    assert len(list(generic._DECLARATIONS.parent.glob("*.py"))) - 2 == 34  # hdchina 合并入 hdwing
     assert len(native) == 126  # Native package discovery includes all declarations.
     assert len({row['id'] for row in rows}) == len(rows)
     for cls in generic.build_generic_sites():

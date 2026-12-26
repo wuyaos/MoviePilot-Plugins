@@ -354,6 +354,16 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
                                         proxy=bool(flags.get('proxy')))
                 result.metadata['transport'] = 'api'
                 return finish(result)
+        if site.id == "cangbao":
+            # 藏宝阁双通道：配置 cangbao_apikey 时走 Bearer API Token（/api/v1/profile + /api/checkin）；
+            # 未配置回退 Cookie 通道（/api/me + /api/checkin）。
+            apikey = str((config or {}).get('cangbao_apikey') or info.get('cangbao_apikey') or '').strip()
+            if apikey:
+                from ..integrations.cangbao import run_cangbao_api
+                result = run_cangbao_api(site, info, config=config or {},
+                                         cancel=runner.stop, read_only=read_only)
+                result.metadata['transport'] = 'api'
+                return finish(result)
         attempted_cookie_sources = []
         result = SignResult(SignStatus.AUTH_FAILED, '缺少可用 Cookie')
         if flags['cloudsign_selected'] and not read_only:
@@ -389,6 +399,8 @@ def run_native(runner, site, info, *, read_only=False, trigger='manual', context
                 if read_only and site.id == "ptskit":
                     from ..integrations.ptskit import run_ptskit_cookie
                     result = run_ptskit_cookie(site, ctx, read_only=True)
+                elif read_only and site.id == "cangbao":
+                    result = site.read_status(ctx)
                 elif read_only:
                     try:
                         page = ctx.http.get(urljoin(site.url, site.attendance_path))
@@ -648,6 +660,14 @@ def run_native_login(runner, site, info, *, custom_cookie='', trigger='manual', 
                                              proxy=login_flags['proxy'])
                 result.metadata['transport'] = 'api'
                 return finish(result)
+        if site.id == "cangbao":
+            # 藏宝阁 API Token 探活：校验 GET /api/v1/profile。
+            apikey = str((config or {}).get('cangbao_apikey') or info.get('cangbao_apikey') or '').strip()
+            if apikey:
+                from ..integrations.cangbao import verify_cangbao_login
+                result = verify_cangbao_login(site, info, config=config or {})
+                result.metadata['transport'] = 'api'
+                return finish(result)
         if site.credential.kind in ('api_key', 'password'):
             from ..integrations.login import CredentialLoginProtocol
             return finish(CredentialLoginProtocol(credential_check).login(info))
@@ -690,6 +710,8 @@ def run_native_login(runner, site, info, *, custom_cookie='', trigger='manual', 
                     elif site.id == 'ptskit':
                         from ..integrations.ptskit import verify_ptskit_cookie_login
                         result = verify_ptskit_cookie_login(site, client)
+                    elif site.id == 'cangbao':
+                        result = site.verify_login(client)
                     else:
                         result = read_login_twice(lambda: client.get(urljoin(url, '/')), site, site.credential)
                     persist_cookie_result(result, client, site.id, credential.source, get_data, save_data)

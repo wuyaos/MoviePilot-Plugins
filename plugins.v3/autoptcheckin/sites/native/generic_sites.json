@@ -30,13 +30,6 @@
     "attendance_path": "/attendance.php"
   },
   {
-    "id": "cangbao",
-    "protocol": "nexus",
-    "name": "藏宝阁",
-    "url": "https://cangbao.ge/",
-    "attendance_path": "/attendance.php"
-  },
-  {
     "id": "carpt",
     "protocol": "nexus",
     "name": "CARPT",
