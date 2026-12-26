@@ -125,10 +125,40 @@ class ChatHookTests(unittest.TestCase):
         site.get=lambda *a,**k: Response(payload={"ok":True,"data":{"monthly":{
             "month":"2026-12","percent":25,
             "reward":{"bonus_claimable":1250,"invite_claimable":False,"badge_claimable":False}}}})
-        site.post=lambda *a,**k: Response(payload={"ok":True,"data":{"bonus":1250,"invite":False,"badge":False}})
+        site.post_web=lambda *a,**k: Response(payload={"ok":True,"data":{"bonus":1250,"invite":False,"badge":False}})
         claimed=action.execute(site)
         self.assertTrue(claimed.success); self.assertIn("1250",claimed.message)
         self.assertEqual(claimed.rewards[0]["type"],"魔力值")
+
+    def test_cangbao_monthly_claim_strips_bearer_and_surfaces_403_error(self):
+        info=site_info(Cangbao); info["apikey"]="tok_test_123"
+        site=Cangbao(info)
+        action=next(t for t in site.tasks if t.name=="monthly_claim").action
+        seen={}
+        def fake_request(method, url, **k):
+            seen["method"]=method; seen["url"]=url; seen["headers"]=k.get("headers") or {}
+            return Response(status_code=403, payload={"ok":False,"error":"API Token 无权执行此操作，请在网页登录后操作"})
+        site.session.request=fake_request
+        site.get=lambda *a,**k: Response(payload={"ok":True,"data":{"monthly":{
+            "month":"2026-12","percent":25,
+            "reward":{"bonus_claimable":1250,"invite_claimable":False,"badge_claimable":False}}}})
+        res=action.execute(site)
+        self.assertFalse(res.success)
+        self.assertIn("Authorization",seen["headers"])
+        self.assertIsNone(seen["headers"]["Authorization"])
+        self.assertIn("API Token 无权执行此操作",res.message)
+
+    def test_cangbao_monthly_claim_surfaces_401_cookie_hint(self):
+        site=Cangbao(site_info(Cangbao))
+        action=next(t for t in site.tasks if t.name=="monthly_claim").action
+        site.get=lambda *a,**k: Response(payload={"ok":True,"data":{"monthly":{
+            "month":"2026-12","percent":25,
+            "reward":{"bonus_claimable":1250,"invite_claimable":False,"badge_claimable":False}}}})
+        site.post_web=lambda *a,**k: Response(status_code=401, payload={"ok":False,"error":"未登录"})
+        res=action.execute(site)
+        self.assertFalse(res.success)
+        self.assertIn("未登录",res.message)
+        self.assertIn("Cookie",res.message)
 
     def test_claim_unavailable_states_are_idempotent(self):
         site=Qingwa(site_info(Qingwa))

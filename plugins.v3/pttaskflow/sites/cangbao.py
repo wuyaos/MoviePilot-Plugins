@@ -32,13 +32,20 @@ class CangbaoMonthlyClaimAction:
             suffix = f"（{month} {percent}%）" if month and percent is not None else ""
             return TaskResult.idempotent(f"当前无可领月度奖励{suffix}")
 
-        claim_resp = site.post("/api/me/monthly-tasks/claim", json={})
-        if not claim_resp:
+        claim_resp = site.post_web("/api/me/monthly-tasks/claim", json={})
+        if claim_resp is None:
             return TaskResult.fail(site.request_error or "月度任务领取请求失败")
         try:
             claim_payload = claim_resp.json()
         except Exception:
+            if claim_resp.status_code >= 400:
+                return TaskResult.fail(f"HTTP {claim_resp.status_code}")
             return TaskResult.fail("月度任务领取响应不是 JSON")
+        if claim_resp.status_code >= 400:
+            err = str(claim_payload.get("error") or f"HTTP {claim_resp.status_code}")
+            if claim_resp.status_code == 401:
+                return TaskResult.fail(f"{err}（请更新藏宝阁新站 Cookie）")
+            return TaskResult.fail(err)
         if not claim_payload.get("ok"):
             err = str(claim_payload.get("error") or "月度任务领取失败")
             if any(term in err for term in ("已领", "无可领", "没有可领")):
@@ -115,6 +122,17 @@ class Cangbao(Site):
             return TaskResult.ok("消息已发送")
         error = str(payload.get("error") or "喊话失败")
         return TaskResult.business(error)
+
+    def post_web(self, path: str, json=None):
+        """仅使用网页会话 Cookie 发送 POST（移除 Authorization，避免服务端按 API Token 拒收）。"""
+        self.request_error = ""
+        url = path if path.startswith(("http://", "https://")) else f"{self.url}{path}"
+        headers = {"Authorization": None, "Origin": self.url}
+        try:
+            return self.session.request("POST", url, json=json, headers=headers, timeout=15)
+        except Exception as error:
+            self.request_error = f"请求异常：{error}"
+            return None
 
     def read_shoutbox(self):
         return self.get("/api/shoutbox")
