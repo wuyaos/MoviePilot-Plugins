@@ -108,6 +108,7 @@ class PtTaskFlow(_PluginBase):
                 "id": getattr(site, "id", None), "name": getattr(site, "name", ""),
                 "domain": getattr(site, "domain", ""), "url": getattr(site, "url", ""),
                 "cookie": getattr(site, "cookie", ""), "ua": getattr(site, "ua", ""),
+                "apikey": getattr(site, "apikey", "") or "",
             }
         # 好学的 FluxTorrent API 认证 Cookie 可能由 CookieCloud 更新；
         # 站点表中的旧 Cookie 失效后，build_site() 才会刷新并重试。

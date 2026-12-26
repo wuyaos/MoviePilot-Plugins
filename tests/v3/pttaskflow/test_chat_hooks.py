@@ -88,13 +88,47 @@ class ChatHookTests(unittest.TestCase):
             owned=any("purchased" in (card.get("class") or "").split() for card in cards)
             self.assertEqual(owned,expected)
 
-    def test_cangbao_matches_feedback_on_either_side(self):
+    def test_cangbao_matches_json_feedback_on_either_side(self):
+        import json
         site=Cangbao(site_info(Cangbao))
-        for rows in (("系统: @wuyaos 感谢支持，奖励上传量","wuyaos 阁主，求上传"),
-                     ("wuyaos 阁主，求上传","系统: @wuyaos 感谢支持，奖励上传量")):
-            html="<table>"+"".join(f"<tr><td class='shoutrow'>[1分钟前] {x}</td></tr>" for x in rows)+"</table>"
-            obs=site.extract_feedback(html,"wuyaos","阁主，求上传")
+        for items in (
+            [{"username":"系统","text":"系统: @wuyaos 感谢支持，奖励上传量"},
+             {"username":"wuyaos","text":"阁主，求上传"}],
+            [{"username":"wuyaos","text":"阁主，求上传"},
+             {"username":"系统","text":"系统: @wuyaos 感谢支持，奖励上传量"}],
+        ):
+            raw=json.dumps({"ok":True,"data":{"messages":items}},ensure_ascii=False)
+            obs=site.extract_feedback(raw,"wuyaos","阁主，求上传")
             self.assertTrue(obs.sent); self.assertIn("上传量",obs.feedback.text)
+
+    def test_cangbao_send_message_posts_json_and_sets_bearer(self):
+        info=site_info(Cangbao); info["apikey"]="tok_test_123"
+        site=Cangbao(info)
+        self.assertEqual(site.session.headers.get("Authorization"),"Bearer tok_test_123")
+        captured={}
+        def fake_post(path,json=None,**k):
+            captured["path"]=path; captured["json"]=json
+            return Response(payload={"ok":True,"data":{"id":99}})
+        site.post=fake_post
+        result=site.send_message("阁主，求上传")
+        self.assertTrue(result.success)
+        self.assertEqual(captured,{"path":"/api/shoutbox","json":{"text":"阁主，求上传"}})
+
+    def test_cangbao_monthly_claim_states(self):
+        site=Cangbao(site_info(Cangbao))
+        action=next(t for t in site.tasks if t.name=="monthly_claim").action
+        site.get=lambda *a,**k: Response(payload={"ok":True,"data":{"monthly":{
+            "month":"2026-12","percent":25,
+            "reward":{"bonus_claimable":0,"invite_claimable":False,"badge_claimable":False}}}})
+        idle=action.execute(site)
+        self.assertTrue(idle.success); self.assertTrue(idle.terminal)
+        site.get=lambda *a,**k: Response(payload={"ok":True,"data":{"monthly":{
+            "month":"2026-12","percent":25,
+            "reward":{"bonus_claimable":1250,"invite_claimable":False,"badge_claimable":False}}}})
+        site.post=lambda *a,**k: Response(payload={"ok":True,"data":{"bonus":1250,"invite":False,"badge":False}})
+        claimed=action.execute(site)
+        self.assertTrue(claimed.success); self.assertIn("1250",claimed.message)
+        self.assertEqual(claimed.rewards[0]["type"],"魔力值")
 
     def test_claim_unavailable_states_are_idempotent(self):
         site=Qingwa(site_info(Qingwa))
